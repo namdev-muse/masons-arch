@@ -1,0 +1,41 @@
+// The Mason's Arch v0.1.0 — capture the README/doc screenshot set
+// from the local build (menu, arches I-III, mid-build, win, lost).
+import path from 'node:path';
+import { launchGame, GAME_DIR } from './browser-harness.js';
+
+const SHOTS = path.join(GAME_DIR, 'docs', 'screenshots');
+const game = await launchGame({ width: 1280, height: 720 });
+const { page } = game;
+const press = async (k, ms = 200) => {
+  await page.keyboard.press(k);
+  await page.waitForTimeout(ms);
+};
+
+try {
+  await game.goto('?unlock=1');
+  await page.waitForTimeout(800);
+  await game.shot(path.join(SHOTS, 'menu-1280x720.png'));
+  await page.locator('.arch-card').first().click();
+  await page.waitForTimeout(600);
+  await game.shot(path.join(SHOTS, 'arch1-1280x720.png'));
+  for (const k of ['5', 'a', '4', 'a', '1', 'a', '2', 'd']) await press(k);
+  await game.shot(path.join(SHOTS, 'arch1-mid-1280x720.png'));
+  for (const k of ['7', 'd', '6', 'd', '3', 'a']) await press(k);
+  await page.waitForTimeout(1500);
+  await game.shot(path.join(SHOTS, 'win-1280x720.png'));
+  await page.locator('#next-btn').click();
+  await page.waitForTimeout(600);
+  await game.shot(path.join(SHOTS, 'arch2-1280x720.png'));
+  await game.goto('?level=3');
+  await page.waitForTimeout(600);
+  await game.shot(path.join(SHOTS, 'arch3-1280x720.png'));
+  await game.goto('?level=1');
+  for (const k of ['1', 'a', '2', 'a', '3', 'a', '4', 'd',
+    '5', 'd', '6', 'd', '7', 'a']) await press(k, 160);
+  await page.waitForTimeout(900);
+  await game.shot(path.join(SHOTS, 'lost-1280x720.png'));
+  console.log('screenshots captured to docs/screenshots/');
+  if (game.errors.length) console.error('console errors:', game.errors.join(' | '));
+} finally {
+  await game.close();
+}

@@ -1,0 +1,187 @@
+// The Mason's Arch v0.1.0 — smoke tests for the pure sim:
+// placement legality, named free denials, thrust/kink verdicts,
+// ranks, and the three depth systems bound behind rules flags
+// (sealed in the shipped M1 arches, exercised here on clones).
+import {
+  VERSION, LEVELS, createState, applyAction, legalSlots,
+  nextSlot, stressOf, slotLoad, keystoneIndex,
+} from '../physics.js';
+
+let passed = 0, failed = 0;
+function check(name, cond, extra) {
+  if (cond) { passed++; console.log('  PASS ' + name); }
+  else { failed++; console.error('  FAIL ' + name + (extra !== undefined ? ' — ' + extra : '')); }
+}
+const clone = (level, rules) => ({ ...level, rules });
+function play(level, seq) {
+  const st = createState(level);
+  const results = seq.map(([stone, slot]) =>
+    applyAction(level, st, { type: 'place', stone, slot }));
+  return { st, results };
+}
+
+check('version 0.1.0', VERSION === '0.1.0', VERSION);
+check('three arches at M1', LEVELS.length === 3);
+check('arch names', LEVELS.map((l) => l.name).join('|') ===
+  'The First Span|The Kinked Curve|The Heavy Keystone');
+for (const l of LEVELS) {
+  check(`arch ${l.n} odd slots, keystone centred`,
+    l.slots % 2 === 1 && keystoneIndex(l) === (l.slots - 1) / 2);
+  check(`arch ${l.n} par = slot count`, l.par === l.slots);
+  check(`arch ${l.n} depth systems sealed at M1`,
+    !l.rules.mortar && !l.rules.wind && !l.rules.striking);
+  check(`arch ${l.n} carries cure/gust/prop data`,
+    l.cureTurns > 0 && l.gusts.length > 0 && l.props > 0);
+}
+check('crown loads thrust more than abutment',
+  slotLoad(LEVELS[0], 3) > slotLoad(LEVELS[0], 0));
+
+// Legal slots: both abutments first, keystone last.
+{
+  const l = LEVELS[0]; const st = createState(l);
+  check('opening legal slots are the two abutment slots',
+    JSON.stringify(legalSlots(l, st)) === '[0,6]');
+  check('nextSlot left/right', nextSlot(l, st, 'left') === 0 &&
+    nextSlot(l, st, 'right') === 6);
+}
+
+// Named free denials.
+{
+  const l = LEVELS[0]; const st = createState(l);
+  let r = applyAction(l, st, { type: 'place', stone: 1, slot: 3 });
+  check('keystone early denied by name, free',
+    !r.ok && /keystone slot opens only/.test(r.readout) && st.turn === 0);
+  r = applyAction(l, st, { type: 'place', stone: 1, slot: 2 });
+  check('non-next slot denied by name, free',
+    !r.ok && /not next from either side/.test(r.readout) && st.turn === 0);
+  r = applyAction(l, st, { type: 'place', stone: null, slot: 0 });
+  check('no stone chosen denied', !r.ok && /Choose a stone/.test(r.readout));
+  r = applyAction(l, st, { type: 'place', stone: 1, slot: 0 });
+  check('legal placement sets', r.ok && st.left === 1 && st.turn === 1);
+  r = applyAction(l, st, { type: 'place', stone: 1, slot: 6 });
+  check('stone already in ring denied, free',
+    !r.ok && /already in the ring/.test(r.readout) && st.turn === 1);
+  r = applyAction(l, st, { type: 'place', stone: 3, slot: 0 });
+  check('occupied slot denied', !r.ok && /already set/.test(r.readout));
+  r = applyAction(l, st, { type: 'strike', side: 'left' });
+  check('striking sealed denial names Arch IX',
+    !r.ok && /sealed until Arch IX/.test(r.readout) && st.turn === 1);
+  r = applyAction(l, st, { type: 'prop', side: 'left' });
+  check('props sealed denial names Arch VIII',
+    !r.ok && /sealed until Arch VIII/.test(r.readout));
+  r = applyAction(l, st, { type: 'wait' });
+  check('wait passes a turn', r.ok && st.turn === 2 && st.waits === 1);
+}
+
+// Solver lines hold at S on all three arches.
+const LINES = [
+  [[4, 0], [3, 1], [0, 2], [1, 6], [6, 5], [5, 4], [2, 3]],
+  [[0, 0], [8, 1], [6, 2], [2, 3], [5, 8], [1, 7], [3, 6], [7, 5], [4, 4]],
+  [[6, 0], [4, 1], [2, 2], [3, 3], [1, 8], [9, 7], [7, 6], [8, 5], [5, 4]],
+];
+LEVELS.forEach((l, i) => {
+  const { st, results } = play(l, LINES[i]);
+  check(`arch ${l.n} solver line all legal`, results.every((r) => r.ok));
+  check(`arch ${l.n} holds at par, rank S`,
+    st.status === 'holds' && st.placements === l.par && st.rank === 'S',
+    `${st.status} ${st.rank} margin ${stressOf(l, st).margin.toFixed(2)}`);
+  const r = applyAction(l, st, { type: 'wait' });
+  check(`arch ${l.n} acting after hold denied`,
+    !r.ok && /already holds/.test(r.readout));
+});
+check('arch III trap stone stays in the yard',
+  play(LEVELS[2], LINES[2]).st.used[0] === false);
+
+// Kink verdict: tray order on arch I kinks and falls.
+{
+  const l = LEVELS[0];
+  const { st } = play(l, [[0, 0], [1, 1], [2, 2], [3, 6], [4, 5], [5, 4], [6, 3]]);
+  check('kinked ring falls by kink', st.status === 'fallen' &&
+    st.fallReason === 'kink', `${st.status}/${st.fallReason}`);
+  const r = applyAction(l, st, { type: 'wait' });
+  check('acting after fall denied', !r.ok && /ring is down/.test(r.readout));
+}
+// Thrust verdict: smooth curve, heavy crown, tight capacity clone.
+{
+  const l = { ...LEVELS[0], capacity: 20 };
+  const { st } = play(l, LINES[0]);
+  check('overloaded thrust falls by thrust', st.status === 'fallen' &&
+    st.fallReason === 'thrust', `${st.status}/${st.fallReason}`);
+}
+// Rank bands: A and B reachable by tightening capacity.
+{
+  const a = play({ ...LEVELS[0], capacity: 28 }, LINES[0]).st;
+  check('rank A band', a.status === 'holds' && a.rank === 'A', a.rank);
+  const b = play({ ...LEVELS[0], capacity: 26 }, LINES[0]).st;
+  check('rank B band', b.status === 'holds' && b.rank === 'B', b.rank);
+}
+
+// Mortar bound: heavy stone against a fresh joint cracks it;
+// waiting cures.
+{
+  const l = clone(LEVELS[0], { mortar: true, wind: false, striking: false });
+  const st = createState(l);
+  applyAction(l, st, { type: 'place', stone: 3, slot: 0 }); // 12°/5
+  const r = applyAction(l, st, { type: 'place', stone: 6, slot: 1 }); // 12°/7 heavy, fresh joint
+  check('heavy on fresh joint cracks mortar',
+    r.event === 'crack' && st.cracks === 1 && st.crackStress === 3, r.readout);
+  const st2 = createState(l);
+  applyAction(l, st2, { type: 'place', stone: 3, slot: 0 });
+  applyAction(l, st2, { type: 'wait' });
+  applyAction(l, st2, { type: 'wait' });
+  const r2 = applyAction(l, st2, { type: 'place', stone: 6, slot: 1 });
+  check('cured joint takes the heavy stone clean',
+    r2.event !== 'crack' && st2.cracks === 0, r2.readout);
+  const light = createState(l);
+  applyAction(l, light, { type: 'place', stone: 3, slot: 0 });
+  const r3 = applyAction(l, light, { type: 'place', stone: 0, slot: 1 }); // light
+  check('light stone on fresh joint is safe', st2.cracks === 0 && r3.ok);
+}
+
+// Wind bound: gust turn leans on the ring; a prop braces it.
+{
+  const base = { ...LEVELS[0], gusts: [2], gustLoad: 80, capacity: 34 };
+  const l = clone(base, { mortar: false, wind: true, striking: false });
+  const st = createState(l);
+  applyAction(l, st, { type: 'place', stone: 1, slot: 0 });
+  const r = applyAction(l, st, { type: 'place', stone: 4, slot: 6 });
+  check('gust over capacity blows the ring down',
+    st.status === 'fallen' && st.fallReason === 'wind', r.readout);
+  const calm = clone({ ...base, gustLoad: 4 },
+    { mortar: false, wind: true, striking: false });
+  const st2 = createState(calm);
+  applyAction(calm, st2, { type: 'place', stone: 1, slot: 0 });
+  const r2 = applyAction(calm, st2, { type: 'place', stone: 4, slot: 6 });
+  check('small gust passes with a readout',
+    r2.event === 'gust' && st2.status === 'building' && st2.gustHits === 1);
+  const st3 = createState(calm);
+  const rp = applyAction(calm, st3, { type: 'prop', side: 'left' });
+  check('prop braces a side and spends from the yard',
+    rp.ok && st3.propped.left && st3.propsLeft === calm.props - 1);
+  const rp2 = applyAction(calm, st3, { type: 'prop', side: 'left' });
+  check('double prop denied', !rp2.ok && /already propped/.test(rp2.readout));
+}
+
+// Striking bound: strike returns the stone, costs a turn, and
+// shakes fresh mortar when both systems bind.
+{
+  const l = clone(LEVELS[0], { mortar: false, wind: false, striking: true });
+  const st = createState(l);
+  applyAction(l, st, { type: 'place', stone: 1, slot: 0 });
+  applyAction(l, st, { type: 'place', stone: 3, slot: 1 });
+  const r = applyAction(l, st, { type: 'strike', side: 'left' });
+  check('strike returns last stone to the yard',
+    r.ok && st.left === 1 && !st.used[3] && st.removals === 1 && st.turn === 3);
+  const r2 = applyAction(l, st, { type: 'strike', side: 'right' });
+  check('strike empty side denied', !r2.ok && /Nothing to strike/.test(r2.readout));
+  const both = clone(LEVELS[0], { mortar: true, wind: false, striking: true });
+  const st2 = createState(both);
+  applyAction(both, st2, { type: 'place', stone: 3, slot: 0 });
+  applyAction(both, st2, { type: 'place', stone: 0, slot: 1 });
+  const r3 = applyAction(both, st2, { type: 'strike', side: 'left' });
+  check('striking shakes the fresh joint beside it',
+    st2.cracks === 1 && /shakes a fresh joint/.test(r3.readout), r3.readout);
+}
+
+console.log(`smoke: ${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);
