@@ -1,4 +1,4 @@
-// The Mason's Arch v0.3.0 — headless render check: stone-tablet
+// The Mason's Arch v0.4.0 — headless render check: stone-tablet
 // menu over the live gorge, keyboard playthroughs of Arch I, VI
 // and XII at par,
 // named denials, pause/settings wiring, deep links, lost state,
@@ -28,12 +28,13 @@ const press = async (k, ms = 210) => {
 try {
   await game.goto('?unlock=1');
   let s = await state();
-  check('hook reports version 0.3.0', s.version === '0.3.0', s.version);
+  check('hook reports version 0.4.0', s.version === '0.4.0', s.version);
   check('menu first', s.screen === 'menu', s.screen);
   check('menu title visible', await page.locator('.title').isVisible());
-  check('twelve arch cards at M3', await page.locator('.arch-card').count() === 12);
-  check('sealed rule chips on menu',
-    await page.locator('#menu-chips .chip.sealed').count() === 3);
+  check('twelve arch cards', await page.locator('.arch-card').count() === 12);
+  check('menu chips name the unsealed rules',
+    await page.locator('#menu-chips .chip').count() === 4 &&
+    await page.locator('#menu-chips .chip.sealed').count() === 0);
   await page.waitForTimeout(700);
   await shotCheck(game, path.join(SHOTS, 'menu-1280x720.png'));
 
@@ -135,6 +136,58 @@ try {
   check('arch VIII tray shows 13 stones', s.trayCards === 13, String(s.trayCards));
   await shotCheck(game, path.join(SHOTS, 'arch8-1280x720.png'));
 
+
+  // M4 unsealed systems in the browser.
+  // VII mortar: heavy stone on a fresh joint cracks it.
+  await game.goto('?level=7');
+  s = await state();
+  check('arch VII mortar chip live, others sealed',
+    s.liveChips === 1 && s.sealedChips === 2, JSON.stringify(s));
+  for (const k of ['2', 'a', '7', 'a']) await press(k);
+  s = await state();
+  check('arch VII heavy-on-fresh cracks in browser',
+    s.cracks === 1 && s.crackStress === 4, JSON.stringify(s));
+  check('arch VII rule status names curing/cracks',
+    /cracked joint/.test(s.ruleStatus), s.ruleStatus);
+  await shotCheck(game, path.join(SHOTS, 'arch7-1280x720.png'));
+
+  // VIII wind: tall west side gust-cracks on turn 3; then a
+  // propped rebuild rides the same gust clean.
+  await game.goto('?level=8');
+  s = await state();
+  check('arch VIII wind chip live + prop buttons shown',
+    s.liveChips === 1 &&
+    await page.locator('#prop-west-btn').isVisible() &&
+    !(await page.locator('#strike-west-btn').isVisible()),
+    JSON.stringify(s));
+  check('arch VIII rule status counts to gust',
+    /next gust on turn 3/.test(s.ruleStatus), s.ruleStatus);
+  for (const k of ['2', 'a', '5', 'a', '9', 'a']) await press(k);
+  s = await state();
+  check('arch VIII tall side gust-cracks in browser',
+    s.gustHits === 1 && s.cracks === 1, JSON.stringify(s));
+  await shotCheck(game, path.join(SHOTS, 'arch8-gust-1280x720.png'));
+  await game.goto('?level=8');
+  for (const k of ['f', '2', 'a', '5', 'a']) await press(k);
+  s = await state();
+  check('arch VIII prop braces through the gust',
+    s.propped.left && s.propsLeft === 1 && s.gustHits === 1 && s.cracks === 0,
+    JSON.stringify(s));
+
+  // IX striking: Z strikes the west stone back out.
+  await game.goto('?level=9');
+  s = await state();
+  check('arch IX striking chip live + strike buttons shown',
+    s.liveChips === 1 &&
+    await page.locator('#strike-east-btn').isVisible() &&
+    !(await page.locator('#prop-west-btn').isVisible()),
+    JSON.stringify(s));
+  for (const k of ['2', 'a', '8', 'd', 'z']) await press(k);
+  s = await state();
+  check('arch IX strike west returns stone in browser',
+    s.removals === 1 && s.placements === 2, JSON.stringify(s));
+  await shotCheck(game, path.join(SHOTS, 'arch9-1280x720.png'));
+
   // Deep link to Arch XII: thirteen slots, thirteen stones, no
   // spares. Alternating solver line at par 13 holds rank S.
   await game.goto('?level=12');
@@ -142,6 +195,8 @@ try {
   check('deep link starts arch XII', s.screen === 'play' && s.level === 12,
     JSON.stringify(s));
   check('arch XII tray shows 13 stones', s.trayCards === 13, String(s.trayCards));
+  check('arch XII all three chips live', s.liveChips === 3 && s.sealedChips === 0,
+    JSON.stringify(s));
   await shotCheck(game, path.join(SHOTS, 'arch12-1280x720.png'));
   for (const k of ['2', 'a', '7', 'd', '3', 'a', '6', 'd', '0', 'a', 'q', 'd']) await press(k);
   s = await state();

@@ -1,4 +1,4 @@
-// The Mason's Arch v0.3.0 — tail check: shipped files, version
+// The Mason's Arch v0.4.0 — tail check: shipped files, version
 // strings, identity hygiene.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,17 +17,21 @@ for (const f of ['index.html', 'style.css', 'game.js', 'physics.js', 'README.md'
   check(`ships ${f}`, fs.existsSync(path.join(ROOT, f)));
 }
 const pkg = JSON.parse(read('package.json'));
-check('package version 0.3.0', pkg.version === '0.3.0', pkg.version);
+check('package version 0.4.0', pkg.version === '0.4.0', pkg.version);
 const index = read('index.html');
-check('style cache-bust 0.3.0', index.includes('style.css?v=0.3.0'));
-check('game cache-bust 0.3.0', index.includes('game.js?v=0.3.0'));
+check('style cache-bust 0.4.0', index.includes('style.css?v=0.4.0'));
+check('game cache-bust 0.4.0', index.includes('game.js?v=0.4.0'));
 check('three pinned 0.160.0', index.includes('three@0.160.0'));
 check('title present', index.includes("The Mason's Arch"));
-check('sealed chips on menu and HUD template (3 + 3)',
-  (index.match(/chip sealed/g) || []).length === 6);
+check('sealed chips only in HUD template (3), menu chips live',
+  (index.match(/chip sealed/g) || []).length === 3 &&
+  index.includes('All three · X–XII'));
+check('prop and strike controls shipped',
+  index.includes('prop-west-btn') && index.includes('strike-east-btn') &&
+  index.includes('rule-status'));
 const game = read('game.js');
-check('game.js header version 0.3.0', game.includes("Mason's Arch v0.3.0"));
-check('physics import cache-bust 0.3.0', game.includes('physics.js?v=0.3.0'));
+check('game.js header version 0.4.0', game.includes("Mason's Arch v0.4.0"));
+check('physics import cache-bust 0.4.0', game.includes('physics.js?v=0.4.0'));
 check('test hook window.__masons', game.includes('window.__masons'));
 check('ACES tone mapping', game.includes('ACESFilmicToneMapping'));
 check('shadows on', game.includes('shadowMap.enabled = true'));
@@ -35,8 +39,8 @@ check('DPR capped at 2', game.includes('Math.min(devicePixelRatio, 2)'));
 check('context-lost handled', game.includes('webglcontextlost'));
 check('deep links supported', game.includes("params.get('level')"));
 const physics = read('physics.js');
-check('physics header version 0.3.0', physics.includes("Mason's Arch v0.3.0"));
-check('physics VERSION 0.3.0', physics.includes("VERSION = '0.3.0'"));
+check('physics header version 0.4.0', physics.includes("Mason's Arch v0.4.0"));
+check('physics VERSION 0.4.0', physics.includes("VERSION = '0.4.0'"));
 check('sim has no DOM', !physics.includes('document.') && !physics.includes('window.'));
 check('sim has no Math.random', !physics.includes('Math.random'));
 const readme = read('README.md');
@@ -50,7 +54,7 @@ check('README lists arches', /First Span/.test(readme) &&
   /Master Mason/.test(readme));
 check('README names the depth rules',
   /mortar/i.test(readme) && /wind/i.test(readme) && /striking/i.test(readme));
-check('DEVLOG has v0.3.0 entry', read('docs/DEVLOG.md').includes('v0.3.0'));
+check('DEVLOG has v0.4.0 entry', read('docs/DEVLOG.md').includes('v0.4.0'));
 check('LICENSE is MIT', read('LICENSE').includes('MIT License'));
 
 const banned = 'ne' + 'on';

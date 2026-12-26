@@ -1,10 +1,10 @@
-// The Mason's Arch v0.3.0 — smoke tests for the pure sim:
+// The Mason's Arch v0.4.0 — smoke tests for the pure sim:
 // placement legality, named free denials, thrust/kink verdicts,
-// ranks, and the three depth systems bound behind rules flags
-// (sealed in the shipped M3 arches, exercised here on clones).
+// ranks, and the three depth systems unsealed at M4 (mortar
+// VII, wind VIII, striking IX, combined X-XII).
 import {
   VERSION, LEVELS, createState, applyAction, legalSlots,
-  nextSlot, stressOf, slotLoad, keystoneIndex,
+  nextSlot, stressOf, slotLoad, keystoneIndex, nextGust, freshSlots,
 } from '../physics.js';
 
 let passed = 0, failed = 0;
@@ -20,8 +20,8 @@ function play(level, seq) {
   return { st, results };
 }
 
-check('version 0.3.0', VERSION === '0.3.0', VERSION);
-check('twelve arches at M3', LEVELS.length === 12);
+check('version 0.4.0', VERSION === '0.4.0', VERSION);
+check('twelve arches', LEVELS.length === 12);
 check('arch names', LEVELS.map((l) => l.name).join('|') ===
   'The First Span|The Kinked Curve|The Heavy Keystone|' +
   "The Long Span|The Leaning Abutment|The Quarrymaster's Arch|" +
@@ -31,8 +31,13 @@ for (const l of LEVELS) {
   check(`arch ${l.n} odd slots, keystone centred`,
     l.slots % 2 === 1 && keystoneIndex(l) === (l.slots - 1) / 2);
   check(`arch ${l.n} par = slot count`, l.par === l.slots);
-  check(`arch ${l.n} depth systems sealed at M3`,
-    !l.rules.mortar && !l.rules.wind && !l.rules.striking);
+  const want = l.n < 7 ? [false, false, false]
+    : l.n === 7 ? [true, false, false]
+    : l.n === 8 ? [false, true, false]
+    : l.n === 9 ? [false, false, true] : [true, true, true];
+  check(`arch ${l.n} rules unsealed per M4 plan`,
+    [l.rules.mortar, l.rules.wind, l.rules.striking]
+      .every((v, i) => v === want[i]), JSON.stringify(l.rules));
   check(`arch ${l.n} carries cure/gust/prop data`,
     l.cureTurns > 0 && l.gusts.length > 0 && l.props > 0);
 }
@@ -119,22 +124,12 @@ check('arch VII heavy traps stay in the yard',
 check('arch XII uses every stone in the yard',
   play(LEVELS[11], LINES[11]).st.used.every(Boolean));
 
-// Par lines already respect the sealed depth systems: VII under
-// mortar alone, VIII under wind alone, IX under striking alone,
-// X-XII under all three — alternating sides cures clean, rides
-// the gusts, and holds at S with no cracked joints. M4 unseals
-// the rules; it must not have to re-cut the arches to do it.
+// Par lines hold under the shipped unsealed rules: VII mortar
+// alone, VIII wind alone, IX striking alone, X-XII all three —
+// alternating sides cures clean, rides the gusts balanced, and
+// holds at S with no cracked joints.
 {
-  const ruleSets = [
-    { mortar: true, wind: false, striking: false },
-    { mortar: false, wind: true, striking: false },
-    { mortar: false, wind: false, striking: true },
-    { mortar: true, wind: true, striking: true },
-    { mortar: true, wind: true, striking: true },
-    { mortar: true, wind: true, striking: true },
-  ];
-  ruleSets.forEach((rules, i) => {
-    const l = clone(LEVELS[6 + i], rules);
+  LEVELS.slice(6).forEach((l, i) => {
     const { st } = play(l, LINES[6 + i]);
     check(`arch ${l.n} par line holds S under its unsealed rules`,
       st.status === 'holds' && st.rank === 'S' && st.cracks === 0,
@@ -202,7 +197,7 @@ check('arch XII uses every stone in the yard',
   applyAction(l, st, { type: 'place', stone: 3, slot: 0 }); // 12°/5
   const r = applyAction(l, st, { type: 'place', stone: 6, slot: 1 }); // 12°/7 heavy, fresh joint
   check('heavy on fresh joint cracks mortar',
-    r.event === 'crack' && st.cracks === 1 && st.crackStress === 3, r.readout);
+    r.event === 'crack' && st.cracks === 1 && st.crackStress === 4, r.readout);
   const st2 = createState(l);
   applyAction(l, st2, { type: 'place', stone: 3, slot: 0 });
   applyAction(l, st2, { type: 'wait' });
@@ -259,6 +254,48 @@ check('arch XII uses every stone in the yard',
   const r3 = applyAction(both, st2, { type: 'strike', side: 'left' });
   check('striking shakes the fresh joint beside it',
     st2.cracks === 1 && /shakes a fresh joint/.test(r3.readout), r3.readout);
+}
+
+
+// M4 unsealed systems on the shipped arches themselves.
+{
+  const l = LEVELS[6]; const st = createState(l);
+  applyAction(l, st, { type: 'place', stone: 1, slot: 0 });
+  const r = applyAction(l, st, { type: 'place', stone: 6, slot: 1 });
+  check('VII heavy on fresh joint cracks (+4)',
+    st.cracks === 1 && st.crackStress === 4, r.readout);
+  check('VII freshSlots names curing joints', freshSlots(l, st).length >= 1);
+  check('VII no gust schedule while wind sealed', nextGust(l, st) === null);
+  const w = LEVELS[7];
+  const tall = createState(w);
+  applyAction(w, tall, { type: 'place', stone: 1, slot: 0 });
+  applyAction(w, tall, { type: 'place', stone: 4, slot: 1 });
+  const rg = applyAction(w, tall, { type: 'place', stone: 8, slot: 2 });
+  check('VIII tall side gust-cracks at turn 3',
+    rg.event === 'gust-crack' && tall.cracks === 1 && tall.crackStress === 6,
+    rg.readout);
+  const propped = createState(w);
+  applyAction(w, propped, { type: 'prop', side: 'left' });
+  applyAction(w, propped, { type: 'place', stone: 1, slot: 0 });
+  const rp = applyAction(w, propped, { type: 'place', stone: 4, slot: 1 });
+  check('VIII prop braces the tall side through the gust',
+    rp.event === 'gust' && propped.cracks === 0, rp.readout);
+  check('VIII nextGust counts down', nextGust(w, createState(w)) === 3);
+  const k = LEVELS[8]; const ks = createState(k);
+  applyAction(k, ks, { type: 'place', stone: 1, slot: 0 });
+  applyAction(k, ks, { type: 'place', stone: 7, slot: 8 });
+  const rk = applyAction(k, ks, { type: 'strike', side: 'right' });
+  check('IX strike east returns the stone',
+    rk.ok && ks.right === 0 && !ks.used[7] && ks.removals === 1, rk.readout);
+  check('IX tolerance tightened to 2 at M4', k.tolerance === 2);
+  const x = LEVELS[9]; const xs = createState(x);
+  applyAction(x, xs, { type: 'place', stone: 1, slot: 0 });
+  applyAction(x, xs, { type: 'place', stone: 0, slot: 1 }); // light, fresh joint
+  const rx = applyAction(x, xs, { type: 'strike', side: 'left' });
+  check('X strike shakes fresh joint (+3)',
+    xs.cracks === 1 && xs.crackStress === 3, rx.readout);
+  check('VII-XII hints name live rules, no soon/for-now',
+    LEVELS.slice(6).every((lv) => !/soon|for now/i.test(lv.hint)));
 }
 
 console.log(`smoke: ${passed} passed, ${failed} failed`);

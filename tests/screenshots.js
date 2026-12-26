@@ -1,4 +1,4 @@
-// The Mason's Arch v0.3.0 — capture the README/doc screenshot set
+// The Mason's Arch v0.4.0 — capture the README/doc screenshot set
 // from the local build (menu, arches I-XII, mid-build, win, lost).
 import path from 'node:path';
 import { launchGame, GAME_DIR } from './browser-harness.js';
@@ -43,6 +43,13 @@ try {
   for (const k of ['7', 'd', '0', 'd', 'e', 'd', '6', 'd', '3', 'd', 'q', 'a']) await press(k);
   await page.waitForTimeout(1500);
   await game.shot(path.join(SHOTS, 'arch6-win-1280x720.png'));
+  await game.goto('?level=7');
+  await page.waitForTimeout(600);
+  for (const k of ['2', 'a', '8', 'd', '7', 'a']) await press(k);
+  await game.shot(path.join(SHOTS, 'arch7-1280x720.png'));
+  await game.goto('?level=9');
+  await page.waitForTimeout(600);
+  await game.shot(path.join(SHOTS, 'arch9-1280x720.png'));
   await game.goto('?level=8');
   await page.waitForTimeout(600);
   await game.shot(path.join(SHOTS, 'arch8-1280x720.png'));
