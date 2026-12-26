@@ -1,4 +1,4 @@
-// The Mason's Arch v0.1.0 — headless render check: stone-tablet
+// The Mason's Arch v0.2.0 — headless render check: stone-tablet
 // menu over the live gorge, keyboard playthrough of Arch I at par,
 // named denials, pause/settings wiring, deep links, lost state,
 // size sweep (1280x720 / 2560x1080 / 1080x2340) with screenshots
@@ -27,10 +27,10 @@ const press = async (k, ms = 210) => {
 try {
   await game.goto('?unlock=1');
   let s = await state();
-  check('hook reports version 0.1.0', s.version === '0.1.0', s.version);
+  check('hook reports version 0.2.0', s.version === '0.2.0', s.version);
   check('menu first', s.screen === 'menu', s.screen);
   check('menu title visible', await page.locator('.title').isVisible());
-  check('three arch cards at M1', await page.locator('.arch-card').count() === 3);
+  check('six arch cards at M2', await page.locator('.arch-card').count() === 6);
   check('sealed rule chips on menu',
     await page.locator('#menu-chips .chip.sealed').count() === 3);
   await page.waitForTimeout(700);
@@ -105,6 +105,26 @@ try {
     JSON.stringify(s));
   check('arch III tray shows 10 stones', s.trayCards === 10, String(s.trayCards));
   await shotCheck(game, path.join(SHOTS, 'arch3-1280x720.png'));
+
+  // Deep link to Arch VI: thirteen stones, solver line at par 11
+  // (keys run 1-0 then Q/W/E for the fuller yard).
+  await game.goto('?level=6');
+  s = await state();
+  check('deep link starts arch VI', s.screen === 'play' && s.level === 6,
+    JSON.stringify(s));
+  check('arch VI tray shows 13 stones', s.trayCards === 13, String(s.trayCards));
+  await shotCheck(game, path.join(SHOTS, 'arch6-1280x720.png'));
+  for (const k of ['5', 'a', '9', 'a', '1', 'a', 'w', 'a', '8', 'a']) await press(k);
+  s = await state();
+  check('arch VI west side set', s.placements === 5, JSON.stringify(s));
+  await shotCheck(game, path.join(SHOTS, 'arch6-mid-1280x720.png'));
+  for (const k of ['7', 'd', '0', 'd', 'e', 'd', '6', 'd', '3', 'd', 'q', 'a']) await press(k);
+  s = await state();
+  check('arch VI holds at par 11, rank S',
+    s.status === 'holds' && s.placements === 11 && s.rank === 'S',
+    JSON.stringify(s));
+  await page.waitForTimeout(1400);
+  await shotCheck(game, path.join(SHOTS, 'arch6-win-1280x720.png'));
 
   // Lost state: tray-order line kinks Arch I and the ring falls.
   await game.goto('?level=1');

@@ -1,4 +1,4 @@
-// The Mason's Arch v0.1.0 — smoke tests for the pure sim:
+// The Mason's Arch v0.2.0 — smoke tests for the pure sim:
 // placement legality, named free denials, thrust/kink verdicts,
 // ranks, and the three depth systems bound behind rules flags
 // (sealed in the shipped M1 arches, exercised here on clones).
@@ -20,15 +20,16 @@ function play(level, seq) {
   return { st, results };
 }
 
-check('version 0.1.0', VERSION === '0.1.0', VERSION);
-check('three arches at M1', LEVELS.length === 3);
+check('version 0.2.0', VERSION === '0.2.0', VERSION);
+check('six arches at M2', LEVELS.length === 6);
 check('arch names', LEVELS.map((l) => l.name).join('|') ===
-  'The First Span|The Kinked Curve|The Heavy Keystone');
+  'The First Span|The Kinked Curve|The Heavy Keystone|' +
+  "The Long Span|The Leaning Abutment|The Quarrymaster's Arch");
 for (const l of LEVELS) {
   check(`arch ${l.n} odd slots, keystone centred`,
     l.slots % 2 === 1 && keystoneIndex(l) === (l.slots - 1) / 2);
   check(`arch ${l.n} par = slot count`, l.par === l.slots);
-  check(`arch ${l.n} depth systems sealed at M1`,
+  check(`arch ${l.n} depth systems sealed at M2`,
     !l.rules.mortar && !l.rules.wind && !l.rules.striking);
   check(`arch ${l.n} carries cure/gust/prop data`,
     l.cureTurns > 0 && l.gusts.length > 0 && l.props > 0);
@@ -73,11 +74,16 @@ check('crown loads thrust more than abutment',
   check('wait passes a turn', r.ok && st.turn === 2 && st.waits === 1);
 }
 
-// Solver lines hold at S on all three arches.
+// Solver lines hold at S on all six arches.
 const LINES = [
   [[4, 0], [3, 1], [0, 2], [1, 6], [6, 5], [5, 4], [2, 3]],
   [[0, 0], [8, 1], [6, 2], [2, 3], [5, 8], [1, 7], [3, 6], [7, 5], [4, 4]],
   [[6, 0], [4, 1], [2, 2], [3, 3], [1, 8], [9, 7], [7, 6], [8, 5], [5, 4]],
+  [[1, 0], [4, 1], [6, 2], [0, 3], [2, 4], [7, 10], [11, 9], [9, 8],
+    [8, 7], [10, 6], [5, 5]],
+  [[9, 0], [7, 1], [1, 2], [4, 3], [5, 8], [3, 7], [6, 6], [8, 5], [2, 4]],
+  [[4, 0], [8, 1], [0, 2], [11, 3], [7, 4], [6, 10], [9, 9], [12, 8],
+    [5, 7], [2, 6], [10, 5]],
 ];
 LEVELS.forEach((l, i) => {
   const { st, results } = play(l, LINES[i]);
@@ -91,6 +97,38 @@ LEVELS.forEach((l, i) => {
 });
 check('arch III trap stone stays in the yard',
   play(LEVELS[2], LINES[2]).st.used[0] === false);
+check('arch IV flat heavy spare stays in the yard',
+  play(LEVELS[3], LINES[3]).st.used[3] === false);
+check('arch VI crown trap stays in the yard',
+  play(LEVELS[5], LINES[5]).st.used[3] === false);
+
+// Springers (IV-VI): a flat end stone is warned by name at once
+// and spreads the ring at completion.
+{
+  const l = LEVELS[3]; const st = createState(l);
+  const r = applyAction(l, st, { type: 'place', stone: 3, slot: 0 });
+  check('flat springer warned by name', r.ok && /spring too flat/.test(r.readout),
+    r.readout);
+  check('stressOf names the bad springer',
+    JSON.stringify(stressOf(l, st).springBad) === '[0]');
+  // Tolerance widened on the clone so the spring verdict, not
+  // the kink verdict, is what spreads this ring.
+  const flat = play({ ...l, tolerance: 9 }, [[3, 0], [4, 1], [6, 2],
+    [0, 3], [2, 4], [7, 10], [11, 9], [9, 8], [8, 7], [10, 6],
+    [5, 5]]).st;
+  check('flat springer spreads the ring', flat.status === 'fallen' &&
+    flat.fallReason === 'spring', `${flat.status}/${flat.fallReason}`);
+  check('arch I has no springer rule',
+    stressOf(LEVELS[0], createState(LEVELS[0])).springBad.length === 0);
+}
+// Lean pressure (V): uneven sides cost leanFactor per weight.
+{
+  const l = LEVELS[4]; const st = createState(l);
+  applyAction(l, st, { type: 'place', stone: 0, slot: 0 }); // 16°/9 west
+  const pic = stressOf(l, st);
+  check('leaning abutment lean is 9 x 0.6',
+    Math.abs(pic.lean - 5.4) < 1e-9, String(pic.lean));
+}
 
 // Kink verdict: tray order on arch I kinks and falls.
 {

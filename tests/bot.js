@@ -1,4 +1,4 @@
-// The Mason's Arch v0.1.0 — solver certification + bot gates.
+// The Mason's Arch v0.2.0 — solver certification + bot gates.
 // The solver searches placement sequences (memoised on built
 // counts + used-stone mask) and certifies each arch solvable at
 // par with a best stress margin; a second pass counts distinct
@@ -25,24 +25,33 @@ function solve(level) {
   const memo = new Map();
   let explored = 0;
   const placed = new Array(level.slots).fill(null);
-  function rec(left, right, mask) {
+  const POW = Array.from({ length: level.slots }, (_, i) => 16 ** i);
+  function rec(left, right, mask, key) {
     explored++;
-    if (placed.every((p) => p !== null)) {
+    if (left > mid && right > mid) {
       const st = createState(level);
       st.placed = [...placed];
       const pic = stressOf(level, st);
-      return pic.smooth && pic.margin >= 0 ? pic.margin : -Infinity;
+      return pic.smooth && !pic.springBad.length && pic.margin >= 0
+        ? pic.margin : -Infinity;
     }
-    const key = placed.map((p) => p === null ? '.' : p).join(',');
     if (memo.has(key)) return memo.get(key);
+    // Legal slots exactly as legalSlots(): the keystone slot is
+    // next only when BOTH sides have reached it. (M1 solver let
+    // it be set early and overwritten — best margins were
+    // overstated; fixed at M2, S lines re-certified.)
     const slots = [];
-    if (left <= mid) slots.push(left);
+    if (left < mid || (left === mid && right === mid)) slots.push(left);
     const r = level.slots - 1 - right;
-    if (right <= mid && r !== left) slots.push(r);
+    if ((right < mid || (left === mid && right === mid)) && r !== left) {
+      slots.push(r);
+    }
     let best = -Infinity;
     for (const slot of slots) {
       for (let i = 0; i < level.yard.length; i++) {
         if (mask & (1 << i)) continue;
+        if (level.springMin && (slot === 0 || slot === level.slots - 1) &&
+            level.yard[i].angle < level.springMin) continue;
         let kinked = false;
         for (const nb of [slot - 1, slot + 1]) {
           if (nb >= 0 && nb < level.slots && placed[nb] !== null &&
@@ -54,7 +63,7 @@ function solve(level) {
         const v = rec(
           slot <= mid ? left + 1 : left,
           slot >= mid ? right + 1 : right,
-          mask | (1 << i));
+          mask | (1 << i), key + (i + 1) * POW[slot]);
         if (v > best) best = v;
         placed[slot] = null;
       }
@@ -62,7 +71,7 @@ function solve(level) {
     memo.set(key, best);
     return best;
   }
-  const bestMargin = rec(0, 0, 0);
+  const bestMargin = rec(0, 0, 0, 0);
   return { bestMargin, explored };
 }
 
@@ -76,11 +85,13 @@ function countAssignments(level) {
       const st = createState(level);
       st.placed = [...placed];
       const pic = stressOf(level, st);
-      if (pic.smooth && pic.margin >= 0) wins++;
+      if (pic.smooth && !pic.springBad.length && pic.margin >= 0) wins++;
       return;
     }
     for (let i = 0; i < level.yard.length; i++) {
       if (used[i]) continue;
+      if (level.springMin && (slot === 0 || slot === level.slots - 1) &&
+          level.yard[i].angle < level.springMin) continue;
       if (slot > 0 &&
           Math.abs(level.yard[i].angle - level.yard[placed[slot - 1]].angle) >
             level.tolerance) continue;
