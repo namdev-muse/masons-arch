@@ -42,7 +42,7 @@ margin against solver par: **S** holds with at least 18% margin
 and no stones struck back out, **A** at least 7%, **B** holds at
 all.
 
-## The arches (v0.2.0)
+## The arches (v0.3.0)
 
 | Arch | Name | Voussoirs | Par | Lesson |
 | --- | --- | --- | --- | --- |
@@ -52,11 +52,19 @@ all.
 | IV | The Long Span | 11 (12 stones) | 11 | Wider span; springers must wedge 16° or steeper |
 | V | The Leaning Abutment | 9 (11 stones) | 9 | Soft ground — balance the sides, grade within 2° |
 | VI | The Quarrymaster's Arch | 11 (13 stones) | 11 | Everything at once; two heavy traps stay in the yard |
+| VII | The Curing Yard | 9 (11 stones) | 9 | Rest beat; the wet sheen on fresh joints is the tell |
+| VIII | The Pennant Arch | 11 (13 stones) | 11 | Pennants snapping — build both sides together |
+| IX | The Second Setting | 9 (11 stones) | 9 | Forgiving ring; soon the last stone can come back out |
+| X | The Green Joint | 11 (13 stones) | 11 | East stones cut a degree off the west — no mirroring |
+| XI | The Crosswind Shoulder | 11 (13 stones) | 11 | Crooked ring on a soft, leaning shoulder |
+| XII | The Master Mason's Arch | 13 (13 stones) | 13 | No spares: every stone belongs in the ring |
 
-![Arch VI mid-build](docs/screenshots/arch6-mid-1280x720.png)
+![Arch XII mid-build](docs/screenshots/arch12-mid-1280x720.png)
 
-Six more arches are planned across the sprint (the depth rules
-taught one at a time from VII, then combined).
+All twelve arches stand laid out. The depth rules below are
+still sealed — taught one at a time from VII, then combined
+across X–XII — but every par line already respects them:
+alternating sides cures clean and rides the gusts.
 
 ## Depth systems (sealed, coming)
 

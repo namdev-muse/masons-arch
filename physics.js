@@ -1,7 +1,7 @@
-// The Mason's Arch v0.2.0 — pure deterministic sim.
+// The Mason's Arch v0.3.0 — pure deterministic sim.
 // No DOM, no randomness: stone placement, thrust, kink stress,
 // named denials and ranks live here; the browser only animates them.
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 
 // One verb: PLACE. Each arch is a row of voussoir slots spanning a
 // gorge between two abutments, built from both ends toward the
@@ -149,6 +149,115 @@ export const LEVELS = [
     par: 11,
     hint: 'Everything at once: eleven stones grading within 2°, springers 16° or steeper, a leaning hillside, and two heavy spares that want places they cannot hold. Leave the traps in the yard.',
     sky: [0x647fae, 0xe6955c], fog: 0xc99668, sun: 0xffb672, sunAt: [-11, 2.8],
+  },
+  {
+    n: 7, name: 'The Curing Yard', place: 'Fresh joints shine wet in the early light',
+    slots: 9, tolerance: 3, capacity: 45, springMin: 15,
+    // Rest beat after the Quarrymaster, and the mortar arch in
+    // waiting: the wet sheen on fresh joints is the tell. The
+    // yard is generous (3,280 holding assignments) so the
+    // lesson lands soft when curing unseals here. Two traps:
+    // a 10-weight crown stone and a heavy 14° that begs for
+    // the middle of the ring. The alternating par line already
+    // respects curing — heavy stones never bed against a fresh
+    // joint if the sides take turns.
+    yard: [st(9, 3), st(17, 8), st(9, 10), st(13, 6), st(13, 6),
+      st(14, 9), st(15, 7), st(17, 8), st(11, 4), st(15, 7), st(11, 5)],
+    cureTurns: 2, heavyAt: 7, gusts: [4, 7], gustLoad: 6, props: 1,
+    rules: { mortar: false, wind: false, striking: false },
+    par: 9,
+    hint: 'A breather, and a warning: see the wet sheen on fresh joints — soon heavy stones will crack mortar that has not cured. For now, grade within 3°, springers 15° or steeper, and leave the two heavy traps in the yard.',
+    sky: [0x5d76a6, 0xe38a54], fog: 0xc28a5e, sun: 0xffae64, sunAt: [-11, 2.5],
+  },
+  {
+    n: 8, name: 'The Pennant Arch', place: 'The flags are restless over the east bank',
+    slots: 11, tolerance: 2, capacity: 58, springMin: 16, leanFactor: 0.3,
+    // The wind arch in waiting: eleven slots at 2°, pennants
+    // snapping. Gusts are scheduled for turns 3, 6 and 9 once
+    // wind unseals; the balanced alternating par line already
+    // rides them out, while a tall one-sided build catches
+    // the full load. Trap spares: a 10-weight crown stone and
+    // a 9-weight 13° for the middle of the ring.
+    yard: [st(12, 5), st(18, 9), st(8, 10), st(10, 4), st(16, 8),
+      st(16, 8), st(13, 9), st(10, 4), st(14, 7), st(14, 7),
+      st(18, 9), st(8, 3), st(12, 6)],
+    cureTurns: 2, heavyAt: 8, gusts: [3, 6, 9], gustLoad: 8, props: 2,
+    rules: { mortar: false, wind: false, striking: false },
+    par: 11,
+    hint: 'Watch the pennants: soon gusts will lean on a tall unfinished side, and props will brace it. Build both sides together, grade within 2°, springers 16° or steeper — and the heavy crown stone stays in the yard.',
+    sky: [0x566d9e, 0xdf7f4c], fog: 0xb97f56, sun: 0xffa45a, sunAt: [-11, 2.2],
+  },
+  {
+    n: 9, name: 'The Second Setting', place: 'A mason may take back the last stone — soon',
+    slots: 9, tolerance: 3, capacity: 44, springMin: 15, leanFactor: 0.3,
+    // The striking arch in waiting, kept forgiving: nine
+    // slots, 3° tolerance, a mild lean. When striking
+    // unseals here, a kinked curve is no longer a reset —
+    // the last stone comes back out at a cost. Until then
+    // the traps are a 9-weight crown stone and a 10-weight
+    // 15° springer that leans the ring if it springs.
+    yard: [st(10, 4), st(16, 8), st(8, 9), st(10, 4), st(14, 7),
+      st(15, 10), st(14, 7), st(16, 9), st(12, 5), st(12, 6), st(8, 3)],
+    cureTurns: 2, heavyAt: 7, gusts: [4, 7], gustLoad: 7, props: 1,
+    rules: { mortar: false, wind: false, striking: false },
+    par: 9,
+    hint: 'Soon you will be able to strike the last stone back out of a side when the curve kinks wrong. For now R is the only second setting: grade within 3°, keep the sides balanced, and mind the 10-weight springer.',
+    sky: [0x4f6496, 0xdb7446], fog: 0xb0744e, sun: 0xff9c52, sunAt: [-11, 1.9],
+  },
+  {
+    n: 10, name: 'The Green Joint', place: 'Wet mortar, rising wind, no patience left',
+    slots: 11, tolerance: 2, capacity: 60, springMin: 17, leanFactor: 0.45,
+    // First combined arch once the rules unseal: mortar,
+    // wind and striking together. The east side is cut a
+    // degree off the west (11-12-14-16-18 against
+    // 19-17-15-13-11), so the two halves cannot simply
+    // mirror — only 144 holding assignments. The alternating
+    // par line already cures clean and rides the gusts.
+    yard: [st(11, 5), st(19, 9), st(9, 10), st(11, 4), st(14, 7),
+      st(14, 9), st(15, 7), st(16, 8), st(17, 8), st(12, 6),
+      st(13, 6), st(18, 9), st(9, 3)],
+    cureTurns: 2, heavyAt: 8, gusts: [3, 6, 9], gustLoad: 8, props: 2,
+    rules: { mortar: false, wind: false, striking: false },
+    par: 11,
+    hint: 'The east stones are cut a degree off the west — this ring does not mirror. Grade within 2°, springers 17° or steeper, balance the lean, and leave the heavy crown stone and its 14° friend in the yard.',
+    sky: [0x485b8e, 0xd76a40], fog: 0xa66a46, sun: 0xff9450, sunAt: [-11, 1.6],
+  },
+  {
+    n: 11, name: 'The Crosswind Shoulder', place: 'Soft shoulder, hard wind off the water',
+    slots: 11, tolerance: 2, capacity: 58, springMin: 16, leanFactor: 0.45,
+    // Rest beat before the climax, but a crooked one: the
+    // ring is cut asymmetric (18 down to a 9° keystone, back
+    // up to 19), the shoulder leans, and the solver's best
+    // line builds the ring reversed from the yard's first
+    // impression. 214 holding assignments; gusts at 4, 7
+    // and 10 once wind binds.
+    yard: [st(10, 4), st(19, 9), st(18, 9), st(13, 6), st(12, 9),
+      st(14, 8), st(17, 8), st(9, 3), st(9, 10), st(16, 7),
+      st(15, 7), st(12, 5), st(11, 4)],
+    cureTurns: 2, heavyAt: 8, gusts: [4, 7, 10], gustLoad: 9, props: 2,
+    rules: { mortar: false, wind: false, striking: false },
+    par: 11,
+    hint: 'A crooked ring on a soft shoulder: the two halves are cut differently, and the heavy spares lean it harder. Grade within 2°, springers 16° or steeper, and let the yard — not habit — say which side each stone belongs to.',
+    sky: [0x425286, 0xd3603a], fog: 0x9c6040, sun: 0xff8c4c, sunAt: [-11, 1.4],
+  },
+  {
+    n: 12, name: "The Master Mason's Arch", place: 'Thirteen voussoirs, no spares, first true light',
+    slots: 13, tolerance: 2, capacity: 71, springMin: 17, leanFactor: 0.6,
+    // Climax: thirteen slots and thirteen stones — every
+    // stone in the yard goes into the ring, so the puzzle is
+    // pure assignment: which of each angle pair takes which
+    // side, under a hard lean (0.6) and 2° grading. 192
+    // holding assignments. Four gusts are scheduled once
+    // wind binds; the alternating par line rides them all
+    // with no cracked joints.
+    yard: [st(7, 3), st(19, 8), st(17, 9), st(13, 8), st(11, 6),
+      st(17, 9), st(19, 8), st(9, 4), st(13, 7), st(15, 7),
+      st(15, 8), st(11, 5), st(9, 4)],
+    cureTurns: 2, heavyAt: 8, gusts: [3, 6, 9, 12], gustLoad: 9, props: 2,
+    rules: { mortar: false, wind: false, striking: false },
+    par: 13,
+    hint: 'Thirteen voussoirs and no spares — every stone in the yard belongs in the ring. The choice is which of each pair takes which side: grade within 2°, springers 17° or steeper, and keep the lean balanced or the shoulder gives.',
+    sky: [0x3b4a7e, 0xcf5834], fog: 0x92563a, sun: 0xff8448, sunAt: [-11, 1.2],
   },
 ];
 

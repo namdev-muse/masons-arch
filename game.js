@@ -1,11 +1,11 @@
-// The Mason's Arch v0.2.0 — dawn quarry gorge, timber centering,
+// The Mason's Arch v0.3.0 — dawn quarry gorge, timber centering,
 // limestone voussoirs. The sim lives in physics.js; this file
 // only renders and animates it.
 import * as THREE from 'three';
 import {
   VERSION, LEVELS, createState, applyAction, legalSlots,
   nextSlot, stressOf, keystoneIndex,
-} from './physics.js?v=0.2.0';
+} from './physics.js?v=0.3.0';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
