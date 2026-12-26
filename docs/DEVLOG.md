@@ -1,5 +1,31 @@
 # Devlog — The Mason's Arch
 
+## v0.5.0 — The dawn max-out (2026-12-26)
+
+The presentation pass. The per-arch dawn palette the sim always
+carried finally drives the sky itself: Arch I opens in pale
+blue and peach, and by XII the vault is indigo over ember, the
+sun low on the ridge. Behind the ring the world layers up —
+three haze-silhouette ranges with pine fringes, drifting dawn
+cloud banks, swallows circling the gorge, a sun-glitter path
+and foam streaks on the river, segmented quarry cliffs with
+faceted rock teeth, grass lips and a worn path. Every voussoir
+is dressed: incised arris lines, per-stone tint variation, and
+the mason's own mark chiselled on the face — cross, chevron,
+slash or diamond — while the keystone carries a rust band and
+sun disc so the crown reads at a glance. The ghost slots that
+playtesters called pale sails are now inset amber cores with
+bright edges and a bobbing diamond over each legal slot.
+Stones bed home with an impact ring through the dust; the hold
+celebrates at both springings and the crown. The yard tray
+holds one row at every arch, spent stones stamped SET; the
+tablet and toolbar compacted so Arch XII breathes; the menu
+board is carved stone over the living gorge, each arch tablet
+wearing its own little arch. The heavy-stone warning learned
+context: it warns only when a fresh joint actually waits, and
+says plainly when the bed has cured. Portrait framing pulls
+the camera back so the whole span stays in shot.
+
 ## v0.4.0 — The rules unseal: mortar, wind, striking (2026-12-26)
 
 The three depth systems bind at last, taught one at a time.
