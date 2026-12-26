@@ -1,11 +1,11 @@
-// The Mason's Arch v0.4.0 — dawn quarry gorge, timber centering,
+// The Mason's Arch v0.5.0 — dawn quarry gorge, timber centering,
 // limestone voussoirs. The sim lives in physics.js; this file
 // only renders and animates it.
 import * as THREE from 'three';
 import {
   VERSION, LEVELS, createState, applyAction, legalSlots,
   nextSlot, stressOf, keystoneIndex, nextGust, freshSlots,
-} from './physics.js?v=0.4.0';
+} from './physics.js?v=0.5.0';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -74,10 +74,12 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.12;
+renderer.toneMappingExposure = 1.18;
+renderer.shadowMap.radius = 4;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 200);
-const CAM_HOME = new THREE.Vector3(0, 3.4, 17.5);
+const CAM_HOME = new THREE.Vector3(0, 3.9, 19.6);
+let camDist = 19.6;
 camera.position.copy(CAM_HOME);
 
 let level = LEVELS[0];
@@ -87,19 +89,23 @@ let selected = null;
 let trauma = 0;
 let builtForMenu = true;
 
-scene.fog = new THREE.Fog(level.fog, 26, 70);
-const hemi = new THREE.HemisphereLight(0xbdd3ea, 0x8a6f4d, 0.85);
+scene.fog = new THREE.Fog(level.fog, 34, 86);
+const hemi = new THREE.HemisphereLight(0xc4d8ee, 0x8a6f4d, 0.95);
 scene.add(hemi);
-const sun = new THREE.DirectionalLight(level.sun, 2.4);
+const sun = new THREE.DirectionalLight(level.sun, 2.75);
 sun.position.set(level.sunAt[0], level.sunAt[1] + 6, 9);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.camera.left = -14; sun.shadow.camera.right = 14;
 sun.shadow.camera.top = 12; sun.shadow.camera.bottom = -10;
 scene.add(sun);
-const fill = new THREE.DirectionalLight(0x9db8d8, 0.5);
+const fill = new THREE.DirectionalLight(0x9db8d8, 0.65);
 fill.position.set(10, 4, 8);
 scene.add(fill);
+// Warm bounce off the river and gorge floor, from below-front.
+const bounce = new THREE.DirectionalLight(0xe8b07a, 0.38);
+bounce.position.set(0, -8, 10);
+scene.add(bounce);
 
 // ---------- procedural textures ----------
 function canvasTexture(w, h, draw) {
@@ -113,17 +119,61 @@ function canvasTexture(w, h, draw) {
 let seed = 7;
 const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 const limestoneTex = canvasTexture(256, 256, (g, w, h) => {
-  g.fillStyle = '#d9c9a4'; g.fillRect(0, 0, w, h);
-  for (let i = 0; i < 2600; i++) {
-    g.fillStyle = `rgba(${120 + rnd() * 90},${100 + rnd() * 70},${60 + rnd() * 50},${0.12 + rnd() * 0.2})`;
-    g.fillRect(rnd() * w, rnd() * h, 2 + rnd() * 5, 1 + rnd() * 3);
+  g.fillStyle = '#d3c5a2'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 5200; i++) {
+    g.fillStyle = `rgba(${105 + rnd() * 95},${92 + rnd() * 72},${58 + rnd() * 48},${0.14 + rnd() * 0.26})`;
+    g.fillRect(rnd() * w, rnd() * h, 2 + rnd() * 6, 1 + rnd() * 3);
   }
-  g.strokeStyle = 'rgba(90,74,48,.35)'; g.lineWidth = 1.4;
-  for (let i = 0; i < 26; i++) { // chisel marks
+  for (let i = 0; i < 34; i++) { // pale quartz flecks
+    g.fillStyle = `rgba(246,238,214,${0.25 + rnd() * 0.3})`;
+    g.fillRect(rnd() * w, rnd() * h, 3 + rnd() * 9, 2);
+  }
+  g.strokeStyle = 'rgba(84,68,42,.5)'; g.lineWidth = 1.6;
+  for (let i = 0; i < 40; i++) { // chisel marks, diagonal dressing
     const x = rnd() * w, y = rnd() * h;
-    g.beginPath(); g.moveTo(x, y); g.lineTo(x + 14 + rnd() * 22, y + 3 - rnd() * 6); g.stroke();
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + 16 + rnd() * 26, y + 7 - rnd() * 5); g.stroke();
+  }
+  g.strokeStyle = 'rgba(70,56,36,.28)';
+  for (let i = 0; i < 7; i++) { // hairline weathering cracks
+    let x = rnd() * w, y = rnd() * h;
+    g.beginPath(); g.moveTo(x, y);
+    for (let j = 0; j < 5; j++) { x += 8 - rnd() * 16; y += 10 + rnd() * 14; g.lineTo(x, y); }
+    g.stroke();
   }
 });
+const strataTex = canvasTexture(512, 256, (g, w, h) => {
+  const bands = ['#a8906c', '#9c8464', '#b09a74', '#8f7a5c', '#a48a66', '#867154'];
+  let y = 0;
+  for (let b = 0; y < h; b++) {
+    const bh = 22 + rnd() * 30;
+    g.fillStyle = bands[b % bands.length]; g.fillRect(0, y, w, bh + 2);
+    for (let i = 0; i < 900; i++) {
+      g.fillStyle = `rgba(${60 + rnd() * 80},${48 + rnd() * 60},${30 + rnd() * 40},${0.12 + rnd() * 0.25})`;
+      g.fillRect(rnd() * w, y + rnd() * bh, 2 + rnd() * 7, 1 + rnd() * 3);
+    }
+    g.fillStyle = 'rgba(46,36,24,.32)'; g.fillRect(0, y + bh - 2, w, 3);
+    g.fillStyle = 'rgba(240,226,196,.16)'; g.fillRect(0, y, w, 2);
+    y += bh;
+  }
+  for (let i = 0; i < 26; i++) { // vertical joint fractures
+    g.strokeStyle = `rgba(50,40,26,${0.25 + rnd() * 0.3})`; g.lineWidth = 1.4;
+    const x = rnd() * w;
+    g.beginPath(); g.moveTo(x, rnd() * h * 0.4); g.lineTo(x + 6 - rnd() * 12, h); g.stroke();
+  }
+});
+strataTex.repeat.set(2, 0.55);
+const grassTex = canvasTexture(256, 256, (g, w, h) => {
+  g.fillStyle = '#66713f'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 4200; i++) {
+    g.fillStyle = `rgba(${70 + rnd() * 70},${95 + rnd() * 70},${38 + rnd() * 40},${0.25 + rnd() * 0.4})`;
+    g.fillRect(rnd() * w, rnd() * h, 2, 3 + rnd() * 6);
+  }
+  for (let i = 0; i < 26; i++) {
+    g.fillStyle = `rgba(214,178,96,${0.2 + rnd() * 0.3})`;
+    g.beginPath(); g.arc(rnd() * w, rnd() * h, 2 + rnd() * 4, 0, 7); g.fill();
+  }
+});
+grassTex.repeat.set(4, 2);
 const timberTex = canvasTexture(256, 128, (g, w, h) => {
   g.fillStyle = '#8a6844'; g.fillRect(0, 0, w, h);
   for (let i = 0; i < 42; i++) {
@@ -149,28 +199,31 @@ riverTex.repeat.set(6, 2);
 // ---------- materials ----------
 const MAT = {
   limestone: new THREE.MeshStandardMaterial({ map: limestoneTex, roughness: 0.92 }),
-  limestoneDark: new THREE.MeshStandardMaterial({ map: limestoneTex, color: 0xb8a888, roughness: 0.95 }),
-  keystone: new THREE.MeshStandardMaterial({ map: limestoneTex, color: 0xf0d9ae, roughness: 0.85 }),
+  limestoneDark: new THREE.MeshStandardMaterial({ map: limestoneTex, color: 0xa79a7e, roughness: 0.95 }),
+  keystone: new THREE.MeshStandardMaterial({ map: limestoneTex, color: 0xf2cf96, roughness: 0.82 }),
   timber: new THREE.MeshStandardMaterial({ map: timberTex, roughness: 0.9 }),
-  timberDark: new THREE.MeshStandardMaterial({ map: timberTex, color: 0x9a7a58, roughness: 0.95 }),
-  pine: new THREE.MeshStandardMaterial({ color: 0x2e4a38, roughness: 1 }),
+  timberDark: new THREE.MeshStandardMaterial({ map: timberTex, color: 0xd8bc94, roughness: 0.95 }),
+  pine: new THREE.MeshStandardMaterial({ color: 0x2c4a36, roughness: 1, flatShading: true }),
+  pineLight: new THREE.MeshStandardMaterial({ color: 0x3d6142, roughness: 1, flatShading: true }),
   pineFar: new THREE.MeshStandardMaterial({ color: 0x46606a, roughness: 1 }),
   trunk: new THREE.MeshStandardMaterial({ color: 0x5c4630, roughness: 1 }),
   rust: new THREE.MeshStandardMaterial({ color: 0xa34a24, roughness: 0.8 }),
   pennant: new THREE.MeshStandardMaterial({ color: 0xb4552a, side: THREE.DoubleSide, roughness: 0.9 }),
   pennantGold: new THREE.MeshStandardMaterial({ color: 0xd9a441, side: THREE.DoubleSide, roughness: 0.9 }),
   ghost: new THREE.MeshStandardMaterial({
-    color: 0xf2c879, transparent: true, opacity: 0.3,
-    emissive: 0xa86a1e, emissiveIntensity: 0.55, roughness: 0.6,
+    color: 0xff9d2e, transparent: true, opacity: 0.5, depthWrite: false,
+    emissive: 0xe07f14, emissiveIntensity: 1.3, roughness: 0.5,
   }),
+  ghostEdge: new THREE.LineBasicMaterial({ color: 0xffe2a0, transparent: true, opacity: 0.95 }),
+  stoneEdge: new THREE.LineBasicMaterial({ color: 0x54432a, transparent: true, opacity: 0.5 }),
+  mark: new THREE.MeshStandardMaterial({ color: 0x6d3a1e, roughness: 0.9 }),
+  grass: new THREE.MeshStandardMaterial({ map: grassTex, roughness: 1 }),
+  rock: new THREE.MeshStandardMaterial({ map: strataTex, color: 0xd8c6a4, roughness: 1, flatShading: true }),
   mortar: new THREE.MeshStandardMaterial({
     color: 0xf4ecd8, transparent: true, opacity: 0.65, roughness: 0.35,
   }),
 };
-const strataTex = limestoneTex.clone();
-strataTex.repeat.set(5, 1);
-strataTex.needsUpdate = true;
-const strataMats = [0x9c8871, 0x8a7460, 0xa89274, 0x7d6752, 0x96805f, 0x71604e]
+const strataMats = [0xf0e4cc, 0xe2d2b2, 0xf6ecd6, 0xd8c4a2, 0xeaddc0, 0xcdb894]
   .map((c) => new THREE.MeshStandardMaterial({ map: strataTex, color: c, roughness: 1 }));
 
 function box(w, h, d, mat, x, y, z, parent = scene) {
@@ -194,42 +247,120 @@ function beamBetween(a, b, thickness, mat, parent = scene) {
 // ---------- world: sky, gorge, river, pines ----------
 const world = new THREE.Group();
 scene.add(world);
+const skyCanvas = document.createElement('canvas');
+skyCanvas.width = 64; skyCanvas.height = 512;
+const skyTex = new THREE.CanvasTexture(skyCanvas);
+skyTex.colorSpace = THREE.SRGBColorSpace;
+function paintSky(lv) {
+  const ctx = skyCanvas.getContext('2d');
+  const top = `#${lv.sky[0].toString(16).padStart(6, '0')}`;
+  const horizon = `#${lv.sky[1].toString(16).padStart(6, '0')}`;
+  const grad = ctx.createLinearGradient(0, 0, 0, 512);
+  // Frame top sits ~18 degrees over the horizon, so the dawn
+  // band must hug the equator or it fills the whole sky.
+  grad.addColorStop(0, top);
+  grad.addColorStop(0.4, top);
+  grad.addColorStop(0.475, horizon);
+  grad.addColorStop(0.515, horizon);
+  grad.addColorStop(0.56, '#8a6248');
+  grad.addColorStop(1, '#4c3a2c');
+  ctx.fillStyle = grad; ctx.fillRect(0, 0, 64, 512);
+  skyTex.needsUpdate = true;
+}
+paintSky(level);
+const clouds = [];
+const birds = [];
 {
-  const skyTex = canvasTexture(64, 512, (g, w, h) => {
-    const grad = g.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, '#5d84b4'); grad.addColorStop(0.34, '#8fb0d2');
-    grad.addColorStop(0.47, '#e9cf9f'); grad.addColorStop(0.53, '#f2b47e');
-    grad.addColorStop(0.62, '#c98d63'); grad.addColorStop(1, '#7a5c44');
-    g.fillStyle = grad; g.fillRect(0, 0, w, h);
-  });
   const sky = new THREE.Mesh(new THREE.SphereGeometry(90, 24, 16),
-    new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false }));
+    new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false, toneMapped: false }));
   world.add(sky);
-  const sunDisc = new THREE.Mesh(new THREE.CircleGeometry(3.2, 32),
-    new THREE.MeshBasicMaterial({ color: 0xffe9bb, fog: false, transparent: true, opacity: 0.95 }));
-  sunDisc.position.set(-26, 9, -55);
+  const sunDisc = new THREE.Mesh(new THREE.CircleGeometry(2.6, 32),
+    new THREE.MeshBasicMaterial({ color: 0xfff0c4, fog: false, transparent: true, opacity: 0.98 }));
+  sunDisc.position.set(-26, 6.8, -56);
   world.add(sunDisc);
-  const halo = new THREE.Mesh(new THREE.CircleGeometry(7.5, 32),
-    new THREE.MeshBasicMaterial({ color: 0xffd9a0, fog: false, transparent: true, opacity: 0.3 }));
+  const halo = new THREE.Mesh(new THREE.CircleGeometry(5.2, 32),
+    new THREE.MeshBasicMaterial({ color: 0xffd9a0, fog: false, transparent: true, opacity: 0.22 }));
   halo.position.copy(sunDisc.position).z -= 0.5;
   world.add(halo);
-}
-// Distant pine ridges.
-for (const [z, y, mat, s] of [[-26, 2.5, MAT.pineFar, 1.5], [-19, 1.2, MAT.pineFar, 1.1]]) {
-  for (let x = -34; x <= 34; x += 2.1) {
-    const hgt = (3.4 + rnd() * 2.6) * s;
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(1.15 * s, hgt, 7), mat);
-    cone.position.set(x + rnd(), y + hgt / 2 - 1.6, z + rnd() * 2);
-    world.add(cone);
+  // Dawn cloud banks: flattened authored puffs, warm-lit undersides.
+  const cloudMat = new THREE.MeshStandardMaterial({
+    color: 0xf6e3c8, roughness: 1,
+    transparent: true, opacity: 0.78, emissive: 0x8a5c34, emissiveIntensity: 0.22 });
+  const cloudMat2 = new THREE.MeshStandardMaterial({
+    color: 0xd9c4b2, roughness: 1,
+    transparent: true, opacity: 0.7, emissive: 0x6d4a30, emissiveIntensity: 0.18 });
+  for (let i = 0; i < 9; i++) {
+    const cl = new THREE.Group();
+    const puffs = 3 + Math.floor(rnd() * 3);
+    for (let j = 0; j < puffs; j++) {
+      const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.7 + rnd() * 1.0, 1),
+        j % 2 ? cloudMat2 : cloudMat);
+      m.scale.set(1.25 + rnd() * 0.5, 0.62, 0.85);
+      m.position.set(j * 1.05 - puffs * 0.5, (rnd() - 0.3) * 0.55, rnd() * 0.6);
+      cl.add(m);
+    }
+    cl.position.set(-36 + rnd() * 72, 10 + rnd() * 6.5, -44 - rnd() * 10);
+    cl.userData.speed = 0.14 + rnd() * 0.22;
+    world.add(cl); clouds.push(cl);
   }
-  box(76, 3.4, 2, mat, 0, y - 2.6, z, world);
+  // Swallows over the gorge: two swept wings each, circling wide.
+  const birdMat = new THREE.MeshBasicMaterial({ color: 0x2c3440, side: THREE.DoubleSide });
+  for (let i = 0; i < 5; i++) {
+    const b = new THREE.Group();
+    for (const s of [-1, 1]) {
+      const wing = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.1), birdMat);
+      wing.position.x = s * 0.19;
+      wing.rotation.z = s * 0.45;
+      b.add(wing);
+    }
+    b.userData = { phase: rnd() * 6.28, radius: 11 + rnd() * 8, height: 7.6 + rnd() * 2.6, speed: 0.1 + rnd() * 0.08 };
+    world.add(b); birds.push(b);
+  }
 }
+// Distant ranges: jagged silhouette ridges with a pine fringe.
+function ridge(z, baseY, amp, color, fringe) {
+  const shape = new THREE.Shape();
+  shape.moveTo(-52, -9);
+  let x = -52;
+  const peaks = [];
+  while (x < 52) {
+    const px = x + 2.2 + rnd() * 3.4;
+    const py = baseY + amp * (0.45 + rnd() * 0.75);
+    shape.lineTo(px, py);
+    peaks.push([px, py]);
+    x = px + 1.4 + rnd() * 2.4;
+    shape.lineTo(x, baseY + amp * rnd() * 0.3);
+  }
+  shape.lineTo(52, -9);
+  shape.closePath();
+  const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape),
+    new THREE.MeshBasicMaterial({ color }));
+  mesh.position.z = z;
+  world.add(mesh);
+  if (fringe) {
+    for (const [px, py] of peaks) {
+      for (let i = 0; i < 3; i++) {
+        const s = 0.5 + rnd() * 0.4;
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(0.42 * s, 1.5 * s, 7), MAT.pineFar);
+        cone.position.set(px - 1 + rnd() * 2, py - 0.5 + rnd() * 0.5, z + 0.4);
+        world.add(cone);
+      }
+    }
+  }
+}
+ridge(-38, 2.4, 3.6, 0x8299ac, false);
+ridge(-29, 1.2, 2.6, 0x5f7d74, true);
+ridge(-22, 0.1, 1.8, 0x48644f, true);
 // Far gorge wall closing the backdrop behind the arch.
 {
   const far = new THREE.Group();
-  for (let i = 0; i < 6; i++) {
-    box(46, 1.7, 2, strataMats[(i + 2) % strataMats.length],
-      (rnd() - 0.5) * 2, -5.6 + i * 1.62, -17 - i * 0.35, far);
+  for (let i = 0; i < 5; i++) {
+    const seg = 3;
+    for (let j = 0; j < seg; j++) {
+      box(15.5, 1.66, 2, strataMats[(i + j + 2) % strataMats.length],
+        -15.5 + j * 15.5 + (rnd() - 0.5) * 0.8, -6.2 + i * 1.6,
+        -17.5 - i * 0.4 + (rnd() - 0.5) * 0.5, far);
+    }
   }
   world.add(far);
 }
@@ -237,20 +368,47 @@ for (const [z, y, mat, s] of [[-26, 2.5, MAT.pineFar, 1.5], [-19, 1.2, MAT.pineF
 function cliff(side) {
   const g = new THREE.Group();
   for (let i = 0; i < 7; i++) {
-    const y = -6.4 + i * 1.28;
-    const inset = i * 0.34 + rnd() * 0.22;
-    const w = 13.5 - inset;
-    const m = box(w, 1.34, 7.5 - i * 0.3, strataMats[i % strataMats.length],
-      side * (5.1 + w / 2 - 0.4), y, -0.6 + rnd() * 0.3, g);
-    m.rotation.z = side * (rnd() - 0.5) * 0.012;
+    const y = -6.5 + i * 1.3;
+    const inner = 5.55 + i * 0.3; // gorge widens as it rises
+    // Three rock segments per stratum, each jutting differently,
+    // so the face reads as fractured quarry rock, not stacked slabs.
+    let cursor = inner;
+    for (let j = 0; j < 3; j++) {
+      const w = 4.6 + rnd() * 1.8;
+      const m = box(w, 1.36, 6.9 - i * 0.28 + rnd() * 0.5,
+        strataMats[(i + j) % strataMats.length],
+        side * (cursor + w / 2), y + (rnd() - 0.5) * 0.07,
+        -0.7 + (rnd() - 0.5) * 0.55, g);
+      m.rotation.z = side * (rnd() - 0.5) * 0.016;
+      m.rotation.y = (rnd() - 0.5) * 0.03;
+      cursor += w - 0.12;
+    }
+    // Faceted rock teeth on the gorge face.
+    for (let j = 0; j < 3; j++) {
+      const tooth = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(0.42 + rnd() * 0.5, 0), MAT.rock);
+      tooth.scale.set(1, 0.75 + rnd() * 0.5, 0.7);
+      tooth.position.set(side * (inner + rnd() * 1.1), y + (rnd() - 0.5) * 0.5,
+        1.6 + rnd() * 1.6);
+      tooth.rotation.set(rnd() * 3, rnd() * 3, rnd() * 3);
+      tooth.castShadow = tooth.receiveShadow = true;
+      g.add(tooth);
+    }
   }
-  // Grassy lip + scattered boulders.
-  box(13.5, 0.35, 7.6, new THREE.MeshStandardMaterial({ color: 0x6d7d45, roughness: 1 }),
-    side * 11.4, 2.55, -0.6, g);
+  // Grassy lip with a worn quarry path + scattered boulders.
+  box(14.5, 0.34, 7.4, MAT.grass, side * 12.6, 2.62, -0.7, g);
+  const path = box(9.5, 0.06, 1.15, MAT.limestoneDark, side * 10.6, 2.82, 0.9, g);
+  path.rotation.y = side * 0.05;
+  for (let i = 0; i < 26; i++) { // grass tufts along the lip
+    const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.34 + rnd() * 0.2, 5),
+      rnd() > 0.5 ? MAT.pineLight : MAT.grass);
+    tuft.position.set(side * (6.1 + rnd() * 11), 2.92, -3.9 + rnd() * 6.6);
+    g.add(tuft);
+  }
   for (let i = 0; i < 9; i++) {
-    const b = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24 + rnd() * 0.4, 0),
-      MAT.limestoneDark);
-    b.position.set(side * (6.2 + rnd() * 9), 2.85, -3.4 + rnd() * 6);
+    const b = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24 + rnd() * 0.42, 0),
+      MAT.rock);
+    b.position.set(side * (6.6 + rnd() * 9.5), 2.95, -3.6 + rnd() * 6.2);
     b.rotation.set(rnd() * 3, rnd() * 3, rnd() * 3);
     b.castShadow = b.receiveShadow = true;
     g.add(b);
@@ -266,15 +424,40 @@ river.rotation.x = -Math.PI / 2;
 river.position.set(0, -6.9, 0);
 river.receiveShadow = true;
 world.add(river);
+// Sun glitter path + foam streaks + mid-stream rocks.
+{
+  const glitter = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 15),
+    new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0.16,
+      blending: THREE.AdditiveBlending, depthWrite: false }));
+  glitter.rotation.x = -Math.PI / 2;
+  glitter.position.set(-3.4, -6.84, 0.5);
+  world.add(glitter);
+  for (let i = 0; i < 16; i++) {
+    const foam = new THREE.Mesh(new THREE.PlaneGeometry(0.7 + rnd() * 1.6, 0.09),
+      new THREE.MeshBasicMaterial({ color: 0xe8f0f2, transparent: true,
+        opacity: 0.35 + rnd() * 0.3, depthWrite: false }));
+    foam.rotation.x = -Math.PI / 2;
+    foam.position.set(-7 + rnd() * 14, -6.82, -3.5 + rnd() * 7);
+    world.add(foam);
+  }
+  for (let i = 0; i < 7; i++) {
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.3 + rnd() * 0.45, 0), MAT.rock);
+    rock.position.set(-6 + rnd() * 12, -6.75, -3 + rnd() * 6);
+    rock.rotation.set(rnd() * 3, rnd() * 3, rnd() * 3);
+    world.add(rock);
+  }
+}
 // Pines on both banks.
 function pine(x, y, z, s) {
   const g = new THREE.Group();
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.09 * s, 0.13 * s, 0.9 * s, 6), MAT.trunk);
   trunk.position.y = 0.45 * s; trunk.castShadow = true; g.add(trunk);
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 4; i++) {
     const cone = new THREE.Mesh(
-      new THREE.ConeGeometry((0.95 - i * 0.24) * s, 1.25 * s, 8), MAT.pine);
-    cone.position.y = (1.15 + i * 0.72) * s;
+      new THREE.ConeGeometry((0.88 - i * 0.19) * s, 1.1 * s, 8),
+      i % 2 ? MAT.pineLight : MAT.pine);
+    cone.position.y = (1.05 + i * 0.58) * s;
+    cone.rotation.y = rnd() * 0.8;
     cone.castShadow = true; g.add(cone);
   }
   g.position.set(x, y, z);
@@ -326,8 +509,8 @@ function voussoirGeometry(lv, stone) {
   const taper = stone.angle / 16;
   const wIn = arc * (0.9 - 0.26 * taper);
   const wOut = arc * (0.86 + 0.3 * taper);
-  const depth = 1.42;
-  const thick = 1.25 + stone.weight * 0.055;
+  const depth = 1.52;
+  const thick = 1.5 + stone.weight * 0.045;
   const shape = new THREE.Shape();
   shape.moveTo(-wOut / 2, depth / 2);
   shape.lineTo(wOut / 2, depth / 2);
@@ -335,7 +518,7 @@ function voussoirGeometry(lv, stone) {
   shape.lineTo(-wIn / 2, -depth / 2);
   shape.closePath();
   const geo = new THREE.ExtrudeGeometry(shape,
-    { depth: thick, bevelEnabled: true, bevelThickness: 0.035, bevelSize: 0.035, bevelSegments: 1 });
+    { depth: thick, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.05, bevelSegments: 2 });
   geo.translate(0, 0, -thick / 2);
   return geo;
 }
@@ -348,6 +531,7 @@ const scaffoldGroup = new THREE.Group();
 scene.add(scaffoldGroup);
 let stoneMeshes = new Map(); // slot -> mesh
 let ghostMeshes = [];
+let ghostMarkers = [];
 let pennants = [];
 let propGroup = null;
 let falling = [];
@@ -360,19 +544,23 @@ function buildScaffold(lv) {
     const base = slotPos(lv, side < 0 ? 0 : lv.slots - 1, -0.55);
     for (let i = 0; i < 5; i++) {
       const w = 2.5 - i * 0.16;
-      const m = box(w, 0.72, 2.3, i % 2 ? MAT.limestoneDark : MAT.limestone,
+      const m = box(w, 0.72, 2.3, strataMats[i % 2 ? 1 : 3],
         base.x + side * i * 0.06, base.y - 0.4 - i * 0.7, 0, scaffoldGroup);
       m.rotation.y = (i % 2 ? 1 : -1) * 0.02;
       // Quoin teeth on the gorge face.
       box(0.38, 0.6, 2.36, MAT.limestoneDark,
         base.x - side * (w / 2 - 0.2), base.y - 0.4 - i * 0.7, 0, scaffoldGroup);
     }
+    // Dressed capstone slab + angled impost the springer beds on.
+    box(2.9, 0.3, 2.55, MAT.limestoneDark, base.x + side * 0.1, base.y - 0.18, 0, scaffoldGroup);
+    const impost = box(1.5, 0.34, 2.2, MAT.limestoneDark, base.x - side * 0.35, base.y + 0.02, 0, scaffoldGroup);
+    impost.rotation.z = side * 0.42;
     // Pennant pole (gust tell) on each abutment.
-    const poleTop = new THREE.Vector3(base.x + side * 0.9, base.y + 2.9, 1.55);
-    beamBetween(new THREE.Vector3(base.x + side * 0.9, base.y - 0.2, 1.55),
+    const poleTop = new THREE.Vector3(base.x + side * 1.15, base.y + 2.7, 1.7);
+    beamBetween(new THREE.Vector3(base.x + side * 1.15, base.y - 0.2, 1.7),
       poleTop, 0.05, MAT.timberDark, scaffoldGroup);
     const flagShape = new THREE.Shape();
-    flagShape.moveTo(0, 0); flagShape.lineTo(1.45, -0.24); flagShape.lineTo(0, -0.5);
+    flagShape.moveTo(0, 0); flagShape.lineTo(1.05, -0.18); flagShape.lineTo(0, -0.38);
     flagShape.closePath();
     const flag = new THREE.Mesh(new THREE.ShapeGeometry(flagShape),
       side < 0 ? MAT.pennant : MAT.pennantGold);
@@ -391,9 +579,9 @@ function buildScaffold(lv) {
   }
   for (let i = 0; i < arcPts.length - 1; i++) {
     beamBetween(arcPts[i].clone().setZ(0.62), arcPts[i + 1].clone().setZ(0.62),
-      0.085, MAT.timber, scaffoldGroup);
+      0.07, MAT.timber, scaffoldGroup);
     beamBetween(arcPts[i].clone().setZ(-0.62), arcPts[i + 1].clone().setZ(-0.62),
-      0.085, MAT.timber, scaffoldGroup);
+      0.07, MAT.timber, scaffoldGroup);
     if (i % 4 === 0) beamBetween(arcPts[i].clone().setZ(-0.62),
       arcPts[i].clone().setZ(0.62), 0.06, MAT.timberDark, scaffoldGroup);
   }
@@ -402,10 +590,18 @@ function buildScaffold(lv) {
       (ARCH.radius - 0.78) ** 2 - fx * fx));
     for (const z of [-0.62, 0.62]) {
       beamBetween(new THREE.Vector3(fx, -6.6, z),
-        new THREE.Vector3(fx, topY - 0.1, z), 0.09, MAT.timberDark, scaffoldGroup);
+        new THREE.Vector3(fx, topY - 0.1, z), 0.07, MAT.timberDark, scaffoldGroup);
     }
     beamBetween(new THREE.Vector3(fx, -2.2, -0.62),
-      new THREE.Vector3(fx, -2.2, 0.62), 0.06, MAT.timber, scaffoldGroup);
+      new THREE.Vector3(fx, -2.2, 0.62), 0.05, MAT.timber, scaffoldGroup);
+    beamBetween(new THREE.Vector3(fx, -5.2, -0.62),
+      new THREE.Vector3(fx, -5.2, 0.62), 0.05, MAT.timber, scaffoldGroup);
+  }
+  for (const [x1, x2] of [[-3.4, -1.7], [-1.7, 0], [0, 1.7], [1.7, 3.4]]) {
+    beamBetween(new THREE.Vector3(x1, -5.6, 0.62),
+      new THREE.Vector3(x2, -2.6, 0.62), 0.045, MAT.timber, scaffoldGroup);
+    beamBetween(new THREE.Vector3(x1, -2.6, -0.62),
+      new THREE.Vector3(x2, -5.6, -0.62), 0.045, MAT.timber, scaffoldGroup);
   }
   propGroup = new THREE.Group();
   scaffoldGroup.add(propGroup);
@@ -435,16 +631,56 @@ function refreshProps() {
       new THREE.Vector3(base.x + side * 1.15, -3.4, 1.15), 0.07, MAT.timberDark, propGroup);
   }
 }
+const STONE_TINTS = [0xffffff, 0xf2e8d2, 0xe6dcc2, 0xf7efdc, 0xded0b2, 0xefe4c8];
 function stoneMesh(lv, slot, stoneIdx) {
   const stone = lv.yard[stoneIdx];
   const isKey = slot === keystoneIndex(lv);
-  const mesh = new THREE.Mesh(voussoirGeometry(lv, stone),
-    isKey ? MAT.keystone : (slot % 2 ? MAT.limestone : MAT.limestoneDark));
-  mesh.position.copy(slotPos(lv, slot));
-  mesh.rotation.z = slotTheta(lv, slot) - Math.PI / 2;
+  const geo = voussoirGeometry(lv, stone);
+  const base = isKey ? MAT.keystone : (slot % 2 ? MAT.limestone : MAT.limestoneDark);
+  const mat = base.clone();
+  mat.color = new THREE.Color(isKey ? 0xf2cf96 : STONE_TINTS[(slot * 3 + stoneIdx) % STONE_TINTS.length]);
+  if (!isKey && slot % 2 === 0) mat.color.multiplyScalar(0.88);
+  const group = new THREE.Group();
+  const mesh = new THREE.Mesh(geo, mat);
   mesh.castShadow = mesh.receiveShadow = true;
-  mesh.userData.slot = slot;
-  return mesh;
+  group.add(mesh);
+  // Incised arris lines so every voussoir reads as a dressed stone.
+  group.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 24), MAT.stoneEdge));
+  const thick = 1.5 + stone.weight * 0.045;
+  const faceZ = thick / 2 + 0.055;
+  if (isKey) {
+    // The keystone carries a rust band and a sun disc: unmistakable.
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.34, 0.03), MAT.rust);
+    band.position.set(0, 0, faceZ);
+    group.add(band);
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(0.21, 20), MAT.rust);
+    disc.position.set(0, 0.1, faceZ + 0.02);
+    group.add(disc);
+    const discIn = new THREE.Mesh(new THREE.CircleGeometry(0.11, 16),
+      new THREE.MeshStandardMaterial({ color: 0xf2cf96, roughness: 0.8 }));
+    discIn.position.set(0, 0.1, faceZ + 0.035);
+    group.add(discIn);
+  } else {
+    // Each mason's own mark, chiselled on the face: cross, chevron,
+    // slash or diamond by stone — the yard's handwriting.
+    const mark = new THREE.Group();
+    const bar = (w, h, x, y, rot) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.025), MAT.mark);
+      m.position.set(x, y, 0); m.rotation.z = rot; mark.add(m);
+    };
+    const kind = stoneIdx % 4;
+    if (kind === 0) { bar(0.3, 0.055, 0, 0, 0); bar(0.055, 0.3, 0, 0, 0); }
+    else if (kind === 1) { bar(0.26, 0.055, -0.08, -0.05, 0.7); bar(0.26, 0.055, 0.08, -0.05, -0.7); }
+    else if (kind === 2) { bar(0.34, 0.055, 0, 0, 0.75); }
+    else { bar(0.24, 0.05, -0.07, 0.07, 0.78); bar(0.24, 0.05, 0.07, 0.07, -0.78);
+           bar(0.24, 0.05, -0.07, -0.07, -0.78); bar(0.24, 0.05, 0.07, -0.07, 0.78); }
+    mark.position.set(0, 0.05, faceZ);
+    group.add(mark);
+  }
+  group.position.copy(slotPos(lv, slot));
+  group.rotation.z = slotTheta(lv, slot) - Math.PI / 2;
+  group.userData.slot = slot;
+  return group;
 }
 
 // Dust puff pool.
@@ -474,6 +710,24 @@ function puff(at, count = 26, spread = 1.1) {
 }
 
 let settleAnim = null; // {mesh, from, to, t}
+// Expanding impact rings where a stone beds home.
+const rings = [];
+for (let i = 0; i < 6; i++) {
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.46, 0.53, 36),
+    new THREE.MeshBasicMaterial({ color: 0xffe2a0, transparent: true,
+      opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
+  ring.visible = false;
+  scene.add(ring);
+  rings.push({ mesh: ring, t: 1 });
+}
+let ringCursor = 0;
+function impactRing(at, big = false) {
+  const r = rings[ringCursor]; ringCursor = (ringCursor + 1) % rings.length;
+  r.mesh.position.copy(at).z += 1.05;
+  r.mesh.visible = true;
+  r.t = 0;
+  r.big = big;
+}
 function refreshArch(animateSlot = -1) {
   archGroup.clear();
   stoneMeshes = new Map();
@@ -506,20 +760,35 @@ function refreshArch(animateSlot = -1) {
 function refreshGhosts() {
   ghostGroup.clear();
   ghostMeshes = [];
+  ghostMarkers = [];
   if (screen !== 'play' || state.status !== 'building') return;
   for (const slot of legalSlots(level, state)) {
     const probe = selected !== null ? level.yard[selected] : { angle: 12, weight: 5 };
-    const ghost = new THREE.Mesh(voussoirGeometry(level, probe), MAT.ghost);
+    const geo = voussoirGeometry(level, probe);
+    const ghost = new THREE.Group();
+    const core = new THREE.Mesh(geo, MAT.ghost);
+    core.scale.setScalar(0.78);
+    ghost.add(core);
+    ghost.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 24), MAT.ghostEdge));
     ghost.position.copy(slotPos(level, slot));
     ghost.rotation.z = slotTheta(level, slot) - Math.PI / 2;
     ghost.userData.slot = slot;
+    // Bobbing amber diamond over the slot: the "set here" tell,
+    // readable against sky, cliff and ring alike.
+    const marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.17),
+      new THREE.MeshStandardMaterial({ color: 0xffc86e, emissive: 0xc97a1e,
+        emissiveIntensity: 1.2, roughness: 0.4 }));
+    const th = slotTheta(level, slot);
+    marker.position.copy(slotPos(level, slot, 1.35));
+    marker.userData = { baseY: marker.position.y, phase: slot * 1.7, theta: th };
+    ghostMarkers.push(marker);
     // Generous invisible hit box around the ghost.
     const hit = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.9, 2.2),
       new THREE.MeshBasicMaterial({ visible: false }));
     hit.position.copy(ghost.position);
     hit.rotation.z = ghost.rotation.z;
     hit.userData.slot = slot;
-    ghostGroup.add(ghost, hit);
+    ghostGroup.add(ghost, marker, hit);
     ghostMeshes.push(hit);
   }
 }
@@ -649,9 +918,18 @@ function selectStone(i) {
   sfx.select();
   if (selected !== null) {
     const st = level.yard[i];
-    state.readout = `In hand: ${st.angle}° wedge, weight ${st.weight}` +
-      (level.rules.mortar && st.weight >= level.heavyAt
-        ? ' — heavy: keep it off fresh joints.' : '. Set it west (A) or east (D).');
+    let tail = '. Set it west (A) or east (D).';
+    if (level.rules.mortar && st.weight >= level.heavyAt) {
+      // Context-aware: warn only when a legal slot actually beds
+      // against a fresh joint; say so plainly when it is safe.
+      const fresh = new Set(freshSlots(level, state));
+      const risky = legalSlots(level, state)
+        .filter((s) => fresh.has(s - 1) || fresh.has(s + 1));
+      tail = risky.length
+        ? ' — heavy, and a fresh joint waits: bedding it there cracks the mortar. Wait (.) or set the other side.'
+        : ' — heavy, but the joints it would bed against have cured. Safe to set.';
+    }
+    state.readout = `In hand: ${st.angle}° wedge, weight ${st.weight}${tail}`;
     $('readout').textContent = state.readout;
   }
   refreshTray(); refreshGhosts();
@@ -673,7 +951,7 @@ function doAction(action) {
     refreshArch(slotBefore);
     const at = slotPos(level, slotBefore);
     if (result.event === 'keystone' || result.event === 'holds') {
-      sfx.keystone(); puff(at, 44, 1.6);
+      sfx.keystone(); puff(at, 44, 1.6); impactRing(at, true);
       trauma = Math.min(1, trauma + (settings.shake ? 0.12 : 0.42));
       floater('KEYSTONE', at.clone().setY(at.y + 1.1), 26);
     } else if (result.event === 'kink' || result.event === 'crack') {
@@ -681,7 +959,7 @@ function doAction(action) {
       trauma = Math.min(1, trauma + 0.2);
       floater(result.event === 'kink' ? 'KINK' : 'CRACK', at.clone().setY(at.y + 1), 20);
     } else {
-      sfx.place(); puff(at, 24, 1);
+      sfx.place(); puff(at, 24, 1); impactRing(at);
       trauma = Math.min(1, trauma + (settings.shake ? 0.03 : 0.14));
     }
   } else {
@@ -732,7 +1010,8 @@ function onHold() {
   sfx.holds();
   banner('The arch holds');
   for (const slot of [0, keystoneIndex(level), level.slots - 1]) {
-    puff(slotPos(level, slot, 0.7), 30, 1.4);
+    puff(slotPos(level, slot, 0.7), 34, 1.5);
+    impactRing(slotPos(level, slot, 0.4), slot === keystoneIndex(level));
   }
   const prev = progress.ranks[level.n];
   const order = { S: 3, A: 2, B: 1 };
@@ -773,6 +1052,7 @@ function startLevel(n) {
   builtForMenu = false;
   screen = 'play';
   scene.fog.color.set(level.fog);
+  paintSky(level);
   sun.color.set(level.sun);
   sun.position.set(level.sunAt[0], level.sunAt[1] + 6, 9);
   buildScaffold(level);
@@ -892,6 +1172,8 @@ if (!settings.sound) $('mute-btn').textContent = 'Mut';
 function resize() {
   renderer.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight;
+  // Portrait pulls back so the whole span + yard stay in frame.
+  camDist = camera.aspect < 0.8 ? 37 : camera.aspect < 1.25 ? 24.5 : 19.6;
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
@@ -921,9 +1203,37 @@ function animate() {
     flag.rotation.y = Math.sin(elapsed * 3.1 + i * 2.2) * flutter;
     flag.rotation.z = Math.sin(elapsed * 4.3 + i) * flutter * 0.35;
   });
-  // Ghost pulse.
-  MAT.ghost.opacity = settings.flash ? 0.5
-    : 0.38 + Math.sin(elapsed * 3.4) * 0.12;
+  // Ghost pulse + bobbing slot diamonds.
+  MAT.ghost.opacity = settings.flash ? 0.55
+    : 0.5 + Math.sin(elapsed * 3.4) * 0.12;
+  for (const marker of ghostMarkers) {
+    const bob = settings.flash ? 0 : Math.sin(elapsed * 3.2 + marker.userData.phase) * 0.13;
+    marker.position.y = marker.userData.baseY + bob;
+    marker.rotation.y = elapsed * 2.4 + marker.userData.phase;
+    const s = 1 + (settings.flash ? 0 : Math.sin(elapsed * 3.2 + marker.userData.phase) * 0.16);
+    marker.scale.setScalar(s);
+  }
+  for (const r of rings) {
+    if (r.t >= 1) { r.mesh.visible = false; continue; }
+    r.t = Math.min(1, r.t + dt / (r.big ? 0.85 : 0.55));
+    const ease = 1 - (1 - r.t) ** 2;
+    r.mesh.scale.setScalar(0.5 + ease * (r.big ? 2.5 : 1.6));
+    r.mesh.material.opacity = (1 - r.t) * 0.6;
+  }
+  for (const cl of clouds) {
+    cl.position.x += cl.userData.speed * dt;
+    if (cl.position.x > 44) cl.position.x = -44;
+  }
+  for (const b of birds) {
+    const u = b.userData;
+    const a = elapsed * u.speed + u.phase;
+    b.position.set(Math.cos(a) * u.radius, u.height + Math.sin(elapsed * 0.9 + u.phase) * 0.5,
+      -11 + Math.sin(a) * 4);
+    b.rotation.y = -a;
+    const flap = Math.sin(elapsed * 9 + u.phase * 3) * 0.5;
+    b.children[0].rotation.z = -0.45 - flap;
+    b.children[1].rotation.z = 0.45 + flap;
+  }
   // Stone settle ease-out.
   if (settleAnim) {
     settleAnim.t += dt / 0.34;
@@ -959,8 +1269,8 @@ function animate() {
   camera.position.set(
     CAM_HOME.x + sway + (Math.random() - 0.5) * shake,
     CAM_HOME.y + Math.sin(elapsed * 0.16) * 0.14 + (Math.random() - 0.5) * shake,
-    CAM_HOME.z);
-  camera.lookAt(0, 0.9, 0);
+    camDist);
+  camera.lookAt(0, 0.7, 0);
   renderer.render(scene, camera);
 }
 
@@ -994,6 +1304,7 @@ window.__masons = {
     propped: { ...state.propped }, gustHits: state.gustHits,
     ruleStatus: $('rule-status').textContent,
     trayCards: document.querySelectorAll('.stone-card').length,
+    ghostCount: ghostMarkers.length,
   }),
   select: (i) => selectStone(i),
   placeSide: (side) => placeSide(side),

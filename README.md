@@ -42,7 +42,7 @@ margin against solver par: **S** holds with at least 18% margin
 and no stones struck back out, **A** at least 7%, **B** holds at
 all.
 
-## The arches (v0.4.0)
+## The arches (v0.5.0)
 
 | Arch | Name | Voussoirs | Par | Lesson |
 | --- | --- | --- | --- | --- |

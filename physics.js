@@ -1,7 +1,7 @@
-// The Mason's Arch v0.4.0 — pure deterministic sim.
+// The Mason's Arch v0.5.0 — pure deterministic sim.
 // No DOM, no randomness: stone placement, thrust, kink stress,
 // named denials and ranks live here; the browser only animates them.
-export const VERSION = '0.4.0';
+export const VERSION = '0.5.0';
 
 // One verb: PLACE. Each arch is a row of voussoir slots spanning a
 // gorge between two abutments, built from both ends toward the
