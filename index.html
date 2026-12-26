@@ -6,7 +6,7 @@
 <title>The Mason's Arch</title>
 <meta name="description" content="A 3D stone-arch building puzzle. Set voussoir stones from both abutments toward the keystone — a smooth curve and heavy stones low, or the ring falls into the gorge.">
 <link rel="icon" href="favicon.svg">
-<link rel="stylesheet" href="style.css?v=0.3.0">
+<link rel="stylesheet" href="style.css?v=0.4.0">
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
 </script>
@@ -32,6 +32,7 @@
       <span class="chip sealed">? Wind gusts · VIII</span>
       <span class="chip sealed">? Striking · IX</span>
     </div>
+    <p id="rule-status" role="status"></p>
     <p id="readout" role="status">The centering stands ready. Choose a stone.</p>
   </section>
 
@@ -46,8 +47,11 @@
   <nav id="controls" aria-label="Mason's tools">
     <button id="west-btn" class="tool-btn"><span>Set west</span><kbd>A</kbd></button>
     <button id="east-btn" class="tool-btn"><span>Set east</span><kbd>D</kbd></button>
-    <button id="wait-btn" class="tool-btn"><span>Wait</span><kbd>.</kbd></button>
-    <button id="strike-btn" class="tool-btn sealed-btn" title="Striking is sealed until Arch IX"><span>Strike</span><kbd>X</kbd></button>
+    <button id="wait-btn" class="tool-btn" title="Wait a turn — mortar cures"><span>Wait</span><kbd>.</kbd></button>
+    <button id="prop-west-btn" class="tool-btn rule-btn hidden" title="Brace the west centering against gusts"><span>Prop west</span><kbd>F</kbd></button>
+    <button id="prop-east-btn" class="tool-btn rule-btn hidden" title="Brace the east centering against gusts"><span>Prop east</span><kbd>G</kbd></button>
+    <button id="strike-west-btn" class="tool-btn rule-btn hidden" title="Strike the last west stone back out"><span>Strike west</span><kbd>Z</kbd></button>
+    <button id="strike-east-btn" class="tool-btn rule-btn hidden" title="Strike the last east stone back out"><span>Strike east</span><kbd>X</kbd></button>
     <button id="restart-btn" class="round-btn" title="Reset the arch (R)" aria-label="Reset arch">R</button>
     <button id="pause-btn" class="round-btn" title="Pause (P)" aria-label="Pause">II</button>
     <button id="mute-btn" class="round-btn" title="Sound (M)" aria-label="Sound">Snd</button>
@@ -65,9 +69,10 @@
     <button id="play-btn" class="set-btn big"><span>Take up the mallet</span></button>
     <div id="arch-cards"></div>
     <div id="menu-chips">
-      <span class="chip sealed">? Mortar curing · VII</span>
-      <span class="chip sealed">? Wind gusts · VIII</span>
-      <span class="chip sealed">? Striking · IX</span>
+      <span class="chip">Mortar curing · VII</span>
+      <span class="chip">Wind gusts · VIII</span>
+      <span class="chip">Striking · IX</span>
+      <span class="chip">All three · X–XII</span>
     </div>
     <div class="board-foot">
       <button id="how-btn" class="ghost-btn">How to build</button>
@@ -93,12 +98,18 @@
     and <strong>R</strong> resets the arch instantly. Rank is a
     mason's-mark stamp graded on stress margin against par.</p>
     <p><strong>.</strong> waits a turn, <strong>P</strong> pauses,
-    <strong>M</strong> mutes. Deeper arches will unseal three more
-    rules: <strong>mortar curing</strong> (from VII — heavy stones
-    crack fresh joints), <strong>wind gusts</strong> (from VIII —
-    tall unfinished sides catch the wind; props brace them) and
-    <strong>striking</strong> (from IX — <strong>X</strong> strikes
-    the last stone back out, shaking fresh mortar).</p>
+    <strong>M</strong> mutes. Three deeper rules bind one at a
+    time: <strong>mortar curing</strong> (VII — a fresh joint
+    shines wet for 2 turns; bedding a heavy stone against it
+    cracks it for +4 stress, so alternate sides or wait),
+    <strong>wind gusts</strong> (VIII — gusts land on scheduled
+    turns; a side built 2+ stones taller than its fellow catches
+    the gust and its joints crack, unless a <strong>prop</strong>
+    braces it: <strong>F</strong> west, <strong>G</strong> east)
+    and <strong>striking</strong> (IX — <strong>Z</strong> /
+    <strong>X</strong> strike the last west / east stone back out
+    at the cost of a turn and the S stamp, shaking fresh mortar).
+    From X all three bind together.</p>
     <button class="set-btn close-btn" data-close="how"><span>Back to the gorge</span></button>
   </section>
 </div>
@@ -142,6 +153,6 @@
   </section>
 </div>
 
-<script type="module" src="game.js?v=0.3.0"></script>
+<script type="module" src="game.js?v=0.4.0"></script>
 </body>
 </html>

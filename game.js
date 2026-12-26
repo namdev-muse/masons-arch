@@ -1,11 +1,11 @@
-// The Mason's Arch v0.3.0 — dawn quarry gorge, timber centering,
+// The Mason's Arch v0.4.0 — dawn quarry gorge, timber centering,
 // limestone voussoirs. The sim lives in physics.js; this file
 // only renders and animates it.
 import * as THREE from 'three';
 import {
   VERSION, LEVELS, createState, applyAction, legalSlots,
-  nextSlot, stressOf, keystoneIndex,
-} from './physics.js?v=0.3.0';
+  nextSlot, stressOf, keystoneIndex, nextGust, freshSlots,
+} from './physics.js?v=0.4.0';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -62,6 +62,9 @@ const sfx = {
   holds: () => [523, 659, 784, 1047].forEach((f, i) =>
     setTimeout(() => tone(f, 0.5, 'triangle', 0.16), i * 130)),
   fall: () => { noiseBurst(0.9, 0.5, 500); tone(70, 0.9, 'sine', 0.5, 34); },
+  gust: () => { noiseBurst(0.7, 0.32, 1600); tone(320, 0.6, 'sine', 0.05, 180); },
+  prop: () => { tone(180, 0.16, 'triangle', 0.22, 120); noiseBurst(0.1, 0.14, 800); },
+  strike: () => { noiseBurst(0.22, 0.36, 2600); tone(240, 0.2, 'square', 0.07, 150); },
 };
 
 // ---------- renderer / scene ----------
@@ -346,6 +349,7 @@ scene.add(scaffoldGroup);
 let stoneMeshes = new Map(); // slot -> mesh
 let ghostMeshes = [];
 let pennants = [];
+let propGroup = null;
 let falling = [];
 
 function buildScaffold(lv) {
@@ -364,11 +368,11 @@ function buildScaffold(lv) {
         base.x - side * (w / 2 - 0.2), base.y - 0.4 - i * 0.7, 0, scaffoldGroup);
     }
     // Pennant pole (gust tell) on each abutment.
-    const poleTop = new THREE.Vector3(base.x + side * 0.9, base.y + 2.5, 0.9);
-    beamBetween(new THREE.Vector3(base.x + side * 0.9, base.y - 0.2, 0.9),
-      poleTop, 0.045, MAT.timberDark, scaffoldGroup);
+    const poleTop = new THREE.Vector3(base.x + side * 0.9, base.y + 2.9, 1.55);
+    beamBetween(new THREE.Vector3(base.x + side * 0.9, base.y - 0.2, 1.55),
+      poleTop, 0.05, MAT.timberDark, scaffoldGroup);
     const flagShape = new THREE.Shape();
-    flagShape.moveTo(0, 0); flagShape.lineTo(1.05, -0.17); flagShape.lineTo(0, -0.36);
+    flagShape.moveTo(0, 0); flagShape.lineTo(1.45, -0.24); flagShape.lineTo(0, -0.5);
     flagShape.closePath();
     const flag = new THREE.Mesh(new THREE.ShapeGeometry(flagShape),
       side < 0 ? MAT.pennant : MAT.pennantGold);
@@ -403,6 +407,9 @@ function buildScaffold(lv) {
     beamBetween(new THREE.Vector3(fx, -2.2, -0.62),
       new THREE.Vector3(fx, -2.2, 0.62), 0.06, MAT.timber, scaffoldGroup);
   }
+  propGroup = new THREE.Group();
+  scaffoldGroup.add(propGroup);
+  refreshProps();
   // Plumb line from the keystone slot.
   const kp = slotPos(lv, keystoneIndex(lv), 0.75);
   beamBetween(kp, kp.clone().setY(kp.y - 2.3), 0.016, MAT.trunk, scaffoldGroup);
@@ -413,6 +420,21 @@ function buildScaffold(lv) {
   scaffoldGroup.add(bob);
 }
 
+function refreshProps() {
+  if (!propGroup) return;
+  propGroup.clear();
+  for (const [side, key] of [[-1, 'left'], [1, 'right']]) {
+    if (!state.propped[key]) continue;
+    const base = slotPos(level, side < 0 ? 0 : level.slots - 1, -0.2);
+    // Timber brace from the gorge floor up to the centering.
+    beamBetween(new THREE.Vector3(base.x + side * 1.9, -6.4, 1.15),
+      new THREE.Vector3(base.x, base.y + 0.4, 1.15), 0.13, MAT.timber, propGroup);
+    beamBetween(new THREE.Vector3(base.x + side * 1.9, -6.4, -1.15),
+      new THREE.Vector3(base.x, base.y + 0.4, -1.15), 0.13, MAT.timber, propGroup);
+    beamBetween(new THREE.Vector3(base.x + side * 1.15, -3.4, -1.15),
+      new THREE.Vector3(base.x + side * 1.15, -3.4, 1.15), 0.07, MAT.timberDark, propGroup);
+  }
+}
 function stoneMesh(lv, slot, stoneIdx) {
   const stone = lv.yard[stoneIdx];
   const isKey = slot === keystoneIndex(lv);
@@ -461,10 +483,12 @@ function refreshArch(animateSlot = -1) {
     const mesh = stoneMesh(level, slot, yi);
     archGroup.add(mesh);
     stoneMeshes.set(slot, mesh);
-    // Mortar sheen on fresh joints (subtle tell, binds from VII).
+    // Wet mortar sheen on fresh joints: the curing tell. It
+    // binds from Arch VII; before that it is only a sheen.
     if (state.turn - state.placedTurn[slot] < level.cureTurns &&
         state.status === 'building') {
-      const sheen = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.16, 1.5), MAT.mortar);
+      const sheen = new THREE.Mesh(new THREE.BoxGeometry(
+        level.rules.mortar ? 0.17 : 0.1, 1.3, 1.62), MAT.mortar);
       const th = slotTheta(level, slot);
       sheen.position.copy(slotPos(level, slot));
       sheen.rotation.z = th - Math.PI / 2;
@@ -476,6 +500,7 @@ function refreshArch(animateSlot = -1) {
       settleAnim = { mesh, from: mesh.position.clone(), to, t: 0 };
     }
   }
+  refreshProps();
   refreshGhosts();
 }
 function refreshGhosts() {
@@ -528,7 +553,8 @@ function refreshTray() {
   level.yard.forEach((stone, i) => {
     const btn = document.createElement('button');
     btn.className = 'stone-card' +
-      (state.used[i] ? ' used' : '') + (selected === i ? ' selected' : '');
+      (state.used[i] ? ' used' : '') + (selected === i ? ' selected' : '') +
+      (level.rules.mortar && stone.weight >= level.heavyAt ? ' heavy' : '');
     btn.setAttribute('role', 'option');
     btn.setAttribute('aria-label',
       `Stone ${i + 1}: wedge ${stone.angle} degrees, weight ${stone.weight}`);
@@ -536,7 +562,7 @@ function refreshTray() {
     btn.innerHTML = `<span class="key">${TRAY_KEYS[i] ?? ''}</span>` +
       `<span class="wedge" style="--taper:${taper}%"></span>` +
       `<span class="angle">${stone.angle}°</span>` +
-      `<span class="weight">wt ${stone.weight}</span>`;
+      `<span class="weight">wt ${stone.weight}${level.rules.mortar && stone.weight >= level.heavyAt ? ' · heavy' : ''}</span>`;
     btn.addEventListener('click', () => selectStone(i));
     btn.addEventListener('mouseenter', () => sfx.hover());
     tray.appendChild(btn);
@@ -559,7 +585,40 @@ function refreshHud() {
     const bound = level.rules[key];
     chip.textContent = bound ? label : `? ${label}`;
     chip.classList.toggle('sealed', !bound);
+    chip.classList.toggle('live', bound);
   });
+  // Rule status line: current state only — next gust, props in
+  // hand, fresh joints, cracks taken. Never the solution.
+  const bits = [];
+  if (level.rules.mortar) {
+    const fresh = freshSlots(level, state).length;
+    bits.push(fresh
+      ? `${fresh} fresh joint${fresh > 1 ? 's' : ''} curing — heavy beds crack them`
+      : 'mortar cured');
+  }
+  if (level.rules.wind) {
+    const g = nextGust(level, state);
+    bits.push(g === null ? 'the wind has spent itself'
+      : g === state.turn + 1 ? 'GUST next turn — balance or prop the tall side'
+      : `next gust on turn ${g} (turn ${state.turn} now)`);
+    bits.push(`${state.propsLeft} prop${state.propsLeft === 1 ? '' : 's'} in the yard` +
+      (state.propped.left ? ' · west propped' : '') +
+      (state.propped.right ? ' · east propped' : ''));
+  }
+  if (level.rules.striking) {
+    bits.push(state.removals
+      ? `${state.removals} struck out — S stamp gone`
+      : 'Z/X strike a stone back out (costs the S stamp)');
+  }
+  if (state.cracks) bits.push(`${state.cracks} cracked joint${state.cracks > 1 ? 's' : ''} (+${state.crackStress} stress)`);
+  $('rule-status').textContent = bits.join(' · ');
+  // Rule controls appear only where their rule binds.
+  $('prop-west-btn').classList.toggle('hidden', !level.rules.wind);
+  $('prop-east-btn').classList.toggle('hidden', !level.rules.wind);
+  $('strike-west-btn').classList.toggle('hidden', !level.rules.striking);
+  $('strike-east-btn').classList.toggle('hidden', !level.rules.striking);
+  $('prop-west-btn').classList.toggle('spent', state.propped.left || state.propsLeft <= 0);
+  $('prop-east-btn').classList.toggle('spent', state.propped.right || state.propsLeft <= 0);
 }
 function refreshCards() {
   const wrap = $('arch-cards');
@@ -588,6 +647,13 @@ function selectStone(i) {
   if (state.used[i]) { denyReadout('That stone is already in the ring.'); return; }
   selected = selected === i ? null : i;
   sfx.select();
+  if (selected !== null) {
+    const st = level.yard[i];
+    state.readout = `In hand: ${st.angle}° wedge, weight ${st.weight}` +
+      (level.rules.mortar && st.weight >= level.heavyAt
+        ? ' — heavy: keep it off fresh joints.' : '. Set it west (A) or east (D).');
+    $('readout').textContent = state.readout;
+  }
   refreshTray(); refreshGhosts();
 }
 function denyReadout(text) {
@@ -620,6 +686,34 @@ function doAction(action) {
     }
   } else {
     refreshArch();
+    if (result.event === 'gust' || result.event === 'gust-crack') {
+      sfx.gust();
+      banner(result.event === 'gust-crack' ? 'The gust cracks the tall side' : 'A gust passes');
+      trauma = Math.min(1, trauma + (settings.shake ? 0.05 : 0.3));
+      for (const slot of [0, level.slots - 1]) {
+        const at = slotPos(level, slot, 0.6);
+        puff(at, 20, 2.2);
+        floater('GUST', at.clone().setY(at.y + 1.6), 20);
+      }
+      if (result.event === 'gust-crack') sfx.crack();
+    } else if (action.type === 'prop') {
+      sfx.prop();
+      const slot = action.side === 'left' ? 0 : level.slots - 1;
+      floater('PROPPED', slotPos(level, slot, 0.8).add(new THREE.Vector3(0, 1.2, 0)), 18);
+    } else if (action.type === 'strike') {
+      sfx.strike();
+      const slot = action.side === 'left' ? state.left : level.slots - 1 - state.right;
+      puff(slotPos(level, slot), 26, 1.3);
+      floater('STRUCK OUT', slotPos(level, slot).add(new THREE.Vector3(0, 1.1, 0)), 18);
+    }
+  }
+  // A gust can also land on the turn a stone is set.
+  if (action.type === 'place' &&
+      (result.event === 'gust' || result.event === 'gust-crack')) {
+    sfx.gust();
+    banner(result.event === 'gust-crack' ? 'The gust cracks the tall side' : 'A gust passes');
+    trauma = Math.min(1, trauma + (settings.shake ? 0.05 : 0.3));
+    if (result.event === 'gust-crack') sfx.crack();
   }
   refreshTray(); refreshHud();
   if (state.status === 'holds') onHold();
@@ -651,8 +745,10 @@ function onHold() {
   $('win-title').textContent = `${level.name} holds`;
   $('win-line').textContent =
     `Set in ${state.placements} placements (par ${level.par}) with ` +
-    `${pic.margin.toFixed(1)} stress margin to spare. The centering ` +
-    `can come down — the ring carries itself.`;
+    `${pic.margin.toFixed(1)} stress margin to spare` +
+    (state.cracks ? `, ${state.cracks} cracked joint${state.cracks > 1 ? 's' : ''} in the ring` : ', no cracked joints') +
+    (state.removals ? `, ${state.removals} struck back out` : '') +
+    `. The centering can come down — the ring carries itself.`;
   $('next-btn').textContent = level.n < LEVELS.length ? 'Next arch' : 'Back to the tablets';
   setTimeout(() => { if (screen === 'play') { screen = 'win'; show('win'); } }, 1150);
 }
@@ -731,7 +827,10 @@ addEventListener('keydown', (ev) => {
     if (k === 'a' || k === 'arrowleft') placeSide('left');
     else if (k === 'd' || k === 'arrowright') placeSide('right');
     else if (k === '.') doAction({ type: 'wait' });
-    else if (k === 'x') doAction({ type: 'strike', side: 'left' });
+    else if (k === 'z') doAction({ type: 'strike', side: 'left' });
+    else if (k === 'x') doAction({ type: 'strike', side: 'right' });
+    else if (k === 'f') doAction({ type: 'prop', side: 'left' });
+    else if (k === 'g') doAction({ type: 'prop', side: 'right' });
     else if (k === 'r') startLevel(level.n);
     else if (k === 'p') { screen = 'pause'; show('pause'); }
     else if (k === 'm') toggleMute();
@@ -753,7 +852,10 @@ $('play-btn').addEventListener('click', () => {
 $('west-btn').addEventListener('click', () => placeSide('left'));
 $('east-btn').addEventListener('click', () => placeSide('right'));
 $('wait-btn').addEventListener('click', () => doAction({ type: 'wait' }));
-$('strike-btn').addEventListener('click', () => doAction({ type: 'strike', side: 'left' }));
+$('strike-west-btn').addEventListener('click', () => doAction({ type: 'strike', side: 'left' }));
+$('strike-east-btn').addEventListener('click', () => doAction({ type: 'strike', side: 'right' }));
+$('prop-west-btn').addEventListener('click', () => doAction({ type: 'prop', side: 'left' }));
+$('prop-east-btn').addEventListener('click', () => doAction({ type: 'prop', side: 'right' }));
 $('restart-btn').addEventListener('click', () => startLevel(level.n));
 $('pause-btn').addEventListener('click', () => { screen = 'pause'; show('pause'); });
 $('mute-btn').addEventListener('click', toggleMute);
@@ -809,7 +911,12 @@ function animate() {
   riverTex.offset.x = (elapsed * 0.018) % 1;
   riverTex.offset.y = Math.sin(elapsed * 0.4) * 0.01;
   // Pennants flutter; a held arch celebrates harder.
-  const flutter = state.status === 'holds' && !builtForMenu ? 0.5 : 0.16;
+  const gustSoon = level.rules.wind && screen === 'play' &&
+    nextGust(level, state) === state.turn + 1;
+  const flutter = state.status === 'holds' && !builtForMenu ? 0.5
+    : gustSoon ? 0.65 : level.rules.wind ? 0.3 : 0.16;
+  MAT.mortar.opacity = level.rules.mortar && !settings.flash
+    ? 0.62 + Math.sin(elapsed * 4.2) * 0.25 : 0.65;
   pennants.forEach((flag, i) => {
     flag.rotation.y = Math.sin(elapsed * 3.1 + i * 2.2) * flutter;
     flag.rotation.z = Math.sin(elapsed * 4.3 + i) * flutter * 0.35;
@@ -881,10 +988,16 @@ window.__masons = {
     readout: state.readout,
     margin: Number(stressOf(level, state).margin.toFixed(2)),
     sealedChips: document.querySelectorAll('#rule-chips .chip.sealed').length,
+    liveChips: document.querySelectorAll('#rule-chips .chip.live').length,
+    cracks: state.cracks, crackStress: state.crackStress,
+    removals: state.removals, propsLeft: state.propsLeft,
+    propped: { ...state.propped }, gustHits: state.gustHits,
+    ruleStatus: $('rule-status').textContent,
     trayCards: document.querySelectorAll('.stone-card').length,
   }),
   select: (i) => selectStone(i),
   placeSide: (side) => placeSide(side),
   place: (stone, slot) => doAction({ type: 'place', stone, slot }),
   startLevel: (n) => startLevel(n),
+  action: (a) => doAction(a),
 };

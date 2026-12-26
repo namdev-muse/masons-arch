@@ -42,7 +42,7 @@ margin against solver par: **S** holds with at least 18% margin
 and no stones struck back out, **A** at least 7%, **B** holds at
 all.
 
-## The arches (v0.3.0)
+## The arches (v0.4.0)
 
 | Arch | Name | Voussoirs | Par | Lesson |
 | --- | --- | --- | --- | --- |
@@ -52,37 +52,42 @@ all.
 | IV | The Long Span | 11 (12 stones) | 11 | Wider span; springers must wedge 16° or steeper |
 | V | The Leaning Abutment | 9 (11 stones) | 9 | Soft ground — balance the sides, grade within 2° |
 | VI | The Quarrymaster's Arch | 11 (13 stones) | 11 | Everything at once; two heavy traps stay in the yard |
-| VII | The Curing Yard | 9 (11 stones) | 9 | Rest beat; the wet sheen on fresh joints is the tell |
-| VIII | The Pennant Arch | 11 (13 stones) | 11 | Pennants snapping — build both sides together |
-| IX | The Second Setting | 9 (11 stones) | 9 | Forgiving ring; soon the last stone can come back out |
-| X | The Green Joint | 11 (13 stones) | 11 | East stones cut a degree off the west — no mirroring |
-| XI | The Crosswind Shoulder | 11 (13 stones) | 11 | Crooked ring on a soft, leaning shoulder |
-| XII | The Master Mason's Arch | 13 (13 stones) | 13 | No spares: every stone belongs in the ring |
+| VII | The Curing Yard | 9 (11 stones) | 9 | Mortar curing live: alternate sides or wait, heavy beds crack fresh joints |
+| VIII | The Pennant Arch | 11 (13 stones) | 11 | Wind live: gusts on turns 3/6/9 crack a tall side — balance or prop it |
+| IX | The Second Setting | 9 (11 stones) | 9 | Striking live at 2° tolerance: Z/X take the last stone back out |
+| X | The Green Joint | 11 (13 stones) | 11 | All three rules bind; east stones cut a degree off the west |
+| XI | The Crosswind Shoulder | 11 (13 stones) | 11 | All three rules on a crooked ring, soft leaning shoulder |
+| XII | The Master Mason's Arch | 13 (13 stones) | 13 | All three rules, no spares: every stone belongs in the ring |
 
 ![Arch XII mid-build](docs/screenshots/arch12-mid-1280x720.png)
 
-All twelve arches stand laid out. The depth rules below are
-still sealed — taught one at a time from VII, then combined
-across X–XII — but every par line already respects them:
-alternating sides cures clean and rides the gusts.
+All twelve arches stand laid out, and since v0.4.0 the depth
+rules bind: taught one at a time from VII, combined across
+X–XII. Every par line still holds at rank S crack-free —
+alternating sides cures clean and rides the gusts balanced.
 
-## Depth systems (sealed, coming)
+## Depth systems (live)
 
-Defined and unit-tested in the sim, shown as "?" chips until their
-teaching arch unseals them:
-
-- **Mortar curing** (VII) — fresh joints are weak for a few
-  placements; setting a heavy stone against one cracks it.
-  Waiting lets the mortar cure.
-- **Wind gusts** (VIII) — scheduled gusts lean on the ring; a tall
-  unfinished side catches more wind, and centering props (limited)
-  brace a side.
-- **Striking** (IX) — **X** strikes the last stone back out of a
-  side at a cost, the escape when the curve kinks wrong — but the
-  blow shakes fresh mortar.
+- **Mortar curing** (VII) — a fresh joint shines wet for 2 turns;
+  bedding a heavy stone against it cracks the joint for +4
+  permanent stress, enough to cost the S stamp. Alternate sides
+  or wait (**.**) to let it cure.
+- **Wind gusts** (VIII) — gusts land on scheduled turns (the
+  tablet counts down, pennants snap harder the turn before). A
+  balanced ring rides them out; a side built 2+ stones taller
+  than its fellow catches the gust and its joints crack, unless
+  a centering **prop** braces it (**F** west, **G** east, limited).
+- **Striking** (IX) — **Z** / **X** strike the last west / east
+  stone back out at the cost of a turn and the S stamp, the
+  escape when the curve kinks wrong — but the blow shakes fresh
+  mortar (+3 stress).
 
 Wind punishes one-sided building, curing punishes haste, striking
-fixes kinks but shakes joints.
+fixes kinks but shakes joints. A noisy side-biased player bot
+holds strictly less often with the rules live than sealed on
+every arch VII–XII (ablation in `tests/bot.js`), and an action
+solver certifies a crack-free S line under the live rules on
+each of them.
 
 ## Tech
 
