@@ -1,5 +1,34 @@
 # Devlog — The Mason's Arch
 
+## v0.3.0 — Arches VII–XII: the full dozen (2026-12-26)
+
+The yard now holds all twelve arches. VII, The Curing Yard, is
+the rest beat after the Quarrymaster (3,280 holding
+assignments) and the mortar arch in waiting — the wet sheen on
+fresh joints is the tell, and its two heavy traps stay in the
+yard. VIII, The Pennant Arch (832), is the wind arch in
+waiting: eleven slots, pennants snapping, gusts already
+scheduled for turns 3, 6 and 9. IX, The Second Setting (568),
+is the striking arch in waiting, kept forgiving. Then the
+combined arches: X, The Green Joint (144), whose east stones
+are cut a degree off the west so the ring cannot simply
+mirror; XI, The Crosswind Shoulder (214), a crooked ring on a
+leaning shoulder whose best line builds reversed from the
+yard's first impression; and XII, The Master Mason's Arch
+(192) — thirteen voussoirs and thirteen stones, no spares at
+all, so the puzzle is pure assignment under a hard lean.
+
+The depth rules are still sealed, but the arches are already
+cut for them: every par line from VII to XII was verified
+under its unsealed rules (mortar alone, wind alone, striking
+alone, then all three combined) and holds at rank S with no
+cracked joints — alternating sides cures clean and rides the
+gusts. Best margins run 19.8–21.0% of capacity, greedy and
+tray-order bots fail all twelve arches, and seeded random
+clears at most 0.03% of the new six. The dawn deepens arch by
+arch toward first true light, and the stone-tablet menu now
+carries all twelve arch cards in two rows without scrolling.
+
 ## v0.2.0 — Arches IV–VI: springers and lean (2026-12-26)
 
 The yard widens. Arch IV, The Long Span, is the rest beat at
