@@ -1,5 +1,44 @@
 # Devlog — The Mason's Arch
 
+## v0.4.0 — The rules unseal: mortar, wind, striking (2026-12-26)
+
+The three depth systems bind at last, taught one at a time.
+VII, The Curing Yard, is mortar: a fresh joint shines wet for
+2 turns and bedding a heavy stone against it cracks the joint
+for +4 permanent stress — enough to cost the S stamp on its
+own, so the alternating rhythm the par line always wanted is
+now the law, and waiting (.) is a real move. VIII, The
+Pennant Arch, is wind: gusts land on turns 3, 6 and 9, the
+tablet counts down to them and the pennants snap harder the
+turn before. A balanced ring rides a gust out; a side built
+two or more stones taller than its fellow catches it and its
+joints shake and crack, unless a centering prop (F/G, two in
+the yard, timber braces in the gorge) braces that side. IX,
+The Second Setting, is striking: Z/X take the last west/east
+stone back out at the cost of a turn and the S stamp — and
+the arch tightened from 3° to 2° tolerance as the rule
+unsealed, so the second setting earns its keep (holding
+assignments 568 → 192). X–XII bind all three together, and
+striking there shakes fresh mortar, so the escape hatch has
+teeth.
+
+Legibility was the M3 playtest's complaint and this
+milestone's brief: rule chips go live per arch, a status line
+on the tablet names fresh joints, the next gust, props in
+hand and cracks taken; prop/strike controls appear only where
+their rule binds; heavy stones are marked in the tray while
+mortar binds; the selected stone is named in the readout;
+gusts arrive with banner, dust and sound. Verification: an
+action solver (place/wait/prop, crack-free) certifies an S
+line under the live rules on every arch VII–XII, a
+strike-recovery line holds on IX without S, and ablation
+against a noisy side-biased player bot holds strictly less
+often live than sealed on all six arches (VII 910 vs 2,962 of
+6,000; VIII 431 vs 520; IX 2,414 vs 2,727; X 113 vs 257;
+XI 31 vs 77; XII 99 vs 106, with 0.65–2.48 cracked joints
+per live run where mortar or wind binds). Greedy and random
+bots still fail everywhere.
+
 ## v0.3.0 — Arches VII–XII: the full dozen (2026-12-26)
 
 The yard now holds all twelve arches. VII, The Curing Yard, is
