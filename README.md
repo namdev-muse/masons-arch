@@ -12,7 +12,7 @@ or a heavy crown goes into the river.
 ## How to build
 
 One verb: **place**. Tap a stone in the mason's yard tray (or press
-**1–9**), then tap a glowing slot — the next open slot from either
+**1–0**, then **Q–E** for a fuller yard), then tap a glowing slot — the next open slot from either
 abutment — or press **A** / **D** to set it west or east. The
 keystone slot opens only when both sides meet it.
 
@@ -25,6 +25,13 @@ Every stone carries a **wedge angle** and a **weight**:
   abutments, so heavy stones sit low and the crown stone stays
   light. The stone tablet shows the live stress margin — the state
   of the ring, never the solution.
+- From Arch IV the **springers** matter: the end stones on the
+  abutments must wedge steep enough for the span, or the arch
+  springs too flat and spreads. A flat springer is named the
+  moment you set it.
+- Uneven weight between the sides **leans** the ring; on soft
+  ground (Arch V) that lean is punishing, and spare stones that
+  rebalance the sides cost thrust where they sit.
 - Every refusal is named and free (keystone too early, a slot that
   is not next from either side, a stone already in the ring), and
   **R** resets the arch instantly. **.** waits, **P** pauses,
@@ -35,16 +42,21 @@ margin against solver par: **S** holds with at least 18% margin
 and no stones struck back out, **A** at least 7%, **B** holds at
 all.
 
-## The arches (v0.1.0)
+## The arches (v0.2.0)
 
 | Arch | Name | Voussoirs | Par | Lesson |
 | --- | --- | --- | --- | --- |
 | I | The First Span | 7 | 7 | Place from both ends; grade the angles smooth to the keystone |
 | II | The Kinked Curve | 9 | 9 | The yard looks sorted and is not — sort by angle in your head |
 | III | The Heavy Keystone | 9 (10 stones) | 9 | The heaviest crown stone is a trap; leave it in the yard |
+| IV | The Long Span | 11 (12 stones) | 11 | Wider span; springers must wedge 16° or steeper |
+| V | The Leaning Abutment | 9 (11 stones) | 9 | Soft ground — balance the sides, grade within 2° |
+| VI | The Quarrymaster's Arch | 11 (13 stones) | 11 | Everything at once; two heavy traps stay in the yard |
 
-Nine more arches are planned across the sprint (IV–VI, then the
-depth rules taught one at a time, then combined).
+![Arch VI mid-build](docs/screenshots/arch6-mid-1280x720.png)
+
+Six more arches are planned across the sprint (the depth rules
+taught one at a time from VII, then combined).
 
 ## Depth systems (sealed, coming)
 

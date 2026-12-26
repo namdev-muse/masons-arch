@@ -1,15 +1,16 @@
-// The Mason's Arch v0.1.0 — dawn quarry gorge, timber centering,
+// The Mason's Arch v0.2.0 — dawn quarry gorge, timber centering,
 // limestone voussoirs. The sim lives in physics.js; this file
 // only renders and animates it.
 import * as THREE from 'three';
 import {
   VERSION, LEVELS, createState, applyAction, legalSlots,
   nextSlot, stressOf, keystoneIndex,
-} from './physics.js?v=0.1.0';
+} from './physics.js?v=0.2.0';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+const TRAY_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'Q', 'W', 'E'];
 
 // ---------- persistent progress + settings ----------
 const store = {
@@ -532,7 +533,7 @@ function refreshTray() {
     btn.setAttribute('aria-label',
       `Stone ${i + 1}: wedge ${stone.angle} degrees, weight ${stone.weight}`);
     const taper = Math.round(6 + stone.angle * 1.5);
-    btn.innerHTML = `<span class="key">${(i + 1) % 10}</span>` +
+    btn.innerHTML = `<span class="key">${TRAY_KEYS[i] ?? ''}</span>` +
       `<span class="wedge" style="--taper:${taper}%"></span>` +
       `<span class="angle">${stone.angle}°</span>` +
       `<span class="weight">wt ${stone.weight}</span>`;
@@ -723,6 +724,9 @@ addEventListener('keydown', (ev) => {
   const k = ev.key.toLowerCase();
   if (k >= '1' && k <= '9') { selectStone(Number(k) - 1); return; }
   if (k === '0') { selectStone(9); return; }
+  if (k === 'q' || k === 'w' || k === 'e') {
+    selectStone(10 + 'qwe'.indexOf(k)); return;
+  }
   if (screen === 'play') {
     if (k === 'a' || k === 'arrowleft') placeSide('left');
     else if (k === 'd' || k === 'arrowright') placeSide('right');
@@ -811,8 +815,8 @@ function animate() {
     flag.rotation.z = Math.sin(elapsed * 4.3 + i) * flutter * 0.35;
   });
   // Ghost pulse.
-  MAT.ghost.opacity = settings.flash ? 0.42
-    : 0.26 + Math.sin(elapsed * 3.4) * 0.1;
+  MAT.ghost.opacity = settings.flash ? 0.5
+    : 0.38 + Math.sin(elapsed * 3.4) * 0.12;
   // Stone settle ease-out.
   if (settleAnim) {
     settleAnim.t += dt / 0.34;

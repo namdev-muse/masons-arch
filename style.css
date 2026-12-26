@@ -1,4 +1,4 @@
-/* The Mason's Arch v0.1.0 — chiseled stone-tablet UI kit.
+/* The Mason's Arch v0.2.0 — chiseled stone-tablet UI kit.
    Dressed limestone tablets, incised serif capitals, mason's-mark
    stamps, rust-red accent. Authored for this game only. */
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -91,7 +91,7 @@ kbd {
   border-color: #a34a24; transform: translateY(-8px);
   box-shadow: 0 10px 20px rgba(10, 14, 20, .55), 0 0 0 2px rgba(163, 74, 36, .45);
 }
-.stone-card.used { opacity: .28; pointer-events: none; transform: none; }
+.stone-card.used { opacity: .45; pointer-events: none; transform: none; }
 .stone-card .wedge {
   display: block; margin: 0 auto 4px; width: 34px; height: 26px;
   background: linear-gradient(180deg, #d8c9a4, #a89268);

@@ -1,7 +1,7 @@
-// The Mason's Arch v0.1.0 — pure deterministic sim.
+// The Mason's Arch v0.2.0 — pure deterministic sim.
 // No DOM, no randomness: stone placement, thrust, kink stress,
 // named denials and ranks live here; the browser only animates them.
-export const VERSION = '0.1.0';
+export const VERSION = '0.2.0';
 
 // One verb: PLACE. Each arch is a row of voussoir slots spanning a
 // gorge between two abutments, built from both ends toward the
@@ -94,6 +94,62 @@ export const LEVELS = [
     hint: 'That 10-weight crown stone is a trap: weight at the crown overloads the thrust line. Heavy stones belong low by the abutments; crown it light, and keep the curve smooth.',
     sky: [0x7b9ec6, 0xf0b87e], fog: 0xdfb988, sun: 0xffcf92, sunAt: [-11, 4.0],
   },
+  {
+    n: 4, name: 'The Long Span', place: 'Eleven voussoirs over the wide water',
+    slots: 11, tolerance: 3, capacity: 52, springMin: 16,
+    // Rest beat after the Heavy Keystone, but wider: eleven
+    // slots, every ring stone cut for its own place (no
+    // matching pairs). New lesson — the springers: the end
+    // stones on the abutments must wedge steep (16° or more) or
+    // the arch springs too flat and spreads. A shifted, flatter
+    // curve is no longer a way out.
+    // Twelve stones, eleven slots: the spare is a 10-weight
+    // 7° block — heaviest in the yard and far too flat to
+    // spring this span. Greedy hands reach for it first.
+    yard: [st(12, 5), st(18, 8), st(9, 4), st(7, 10), st(16, 7),
+      st(8, 3), st(13, 6), st(17, 8), st(11, 5), st(14, 6),
+      st(10, 4), st(15, 7)],
+    cureTurns: 2, heavyAt: 7, gusts: [4, 8], gustLoad: 6, props: 1,
+    rules: { mortar: false, wind: false, striking: false },
+    par: 11,
+    hint: 'Eleven voussoirs, each cut for its own place. The springers — the end stones on the abutments — must wedge 16° or steeper, or the arch springs too flat and spreads.',
+    sky: [0x7496c0, 0xeeae72], fog: 0xd9ae7c, sun: 0xffc98a, sunAt: [-11, 3.6],
+  },
+  {
+    n: 5, name: 'The Leaning Abutment', place: 'Soft ground under the east bank',
+    slots: 9, tolerance: 2, capacity: 47, springMin: 15, leanFactor: 0.6,
+    // Spike: tolerance tightens to 2° and the east abutment
+    // stands on soft ground, so uneven side weight leans the
+    // ring hard (leanFactor 0.6 against the usual 0.15). The
+    // yard holds two spare stones — a second 15° springer cut
+    // heavy and a heavy 11° — either can rebalance the sides,
+    // but every spare is heavy where it sits, so balancing
+    // costs thrust. Solver best spends exactly one spare.
+    yard: [st(16, 9), st(11, 4), st(8, 3), st(14, 8), st(9, 3),
+      st(15, 5), st(12, 7), st(13, 5), st(10, 6), st(15, 9), st(11, 7)],
+    cureTurns: 3, heavyAt: 8, gusts: [3, 6], gustLoad: 7, props: 2,
+    rules: { mortar: false, wind: false, striking: false },
+    par: 9,
+    hint: 'Soft ground: uneven weight between the sides leans this ring hard, and the curve must grade within 2°. Two spare stones can rebalance the sides — but both are heavy where they sit.',
+    sky: [0x6d8cb8, 0xeaa266], fog: 0xd2a271, sun: 0xffc07e, sunAt: [-11, 3.2],
+  },
+  {
+    n: 6, name: "The Quarrymaster's Arch", place: 'Every lesson at once, before the light goes',
+    slots: 11, tolerance: 2, capacity: 56, springMin: 16, leanFactor: 0.3,
+    // Climax of the sealed-rules arches: eleven slots at 2°
+    // tolerance, steep springers, a leaning hillside, and two
+    // trap spares — a 10-weight crown stone and a 9-weight
+    // 13° that begs to sit mid-ring. Only 72 holding
+    // assignments in the whole yard (solver-counted).
+    yard: [st(13, 6), st(18, 9), st(9, 4), st(8, 10), st(16, 8),
+      st(11, 5), st(17, 8), st(10, 4), st(14, 7), st(15, 7),
+      st(8, 3), st(12, 6), st(13, 9)],
+    cureTurns: 3, heavyAt: 8, gusts: [3, 6, 9], gustLoad: 8, props: 2,
+    rules: { mortar: false, wind: false, striking: false },
+    par: 11,
+    hint: 'Everything at once: eleven stones grading within 2°, springers 16° or steeper, a leaning hillside, and two heavy spares that want places they cannot hold. Leave the traps in the yard.',
+    sky: [0x647fae, 0xe6955c], fog: 0xc99668, sun: 0xffb672, sunAt: [-11, 2.8],
+  },
 ];
 
 export function keystoneIndex(level) { return (level.slots - 1) / 2; }
@@ -156,11 +212,22 @@ export function stressOf(level, state) {
   }
   const leftW = sideWeight(level, state, 'left');
   const rightW = sideWeight(level, state, 'right');
-  const lean = Math.abs(leftW - rightW) * 0.15;
+  const lean = Math.abs(leftW - rightW) * (level.leanFactor ?? 0.15);
   const kinkStress = Math.max(0, maxKink - level.tolerance) * 2.5;
   const stress = thrust + lean + kinkStress + state.crackStress;
+  // Springers: where the arch sets a minimum, an end stone cut
+  // flatter than that springs too flat and the ring spreads.
+  const springBad = [];
+  if (level.springMin) {
+    for (const end of [0, level.slots - 1]) {
+      if (state.placed[end] !== null &&
+          level.yard[state.placed[end]].angle < level.springMin) {
+        springBad.push(end);
+      }
+    }
+  }
   return {
-    thrust, lean, maxKink, kinkAt, kinkStress,
+    thrust, lean, maxKink, kinkAt, kinkStress, springBad,
     crackStress: state.crackStress, stress,
     capacity: level.capacity,
     margin: level.capacity - stress,
@@ -293,6 +360,10 @@ export function applyAction(level, state, action) {
     event = 'crack';
   }
   const pic = stressOf(level, state);
+  if (pic.springBad.includes(slot)) {
+    readout += ` That springer wedges only ${s.angle}° — under the ${level.springMin}° this span needs; it will spring too flat.`;
+    if (event === 'place') event = 'kink';
+  }
   if (!pic.smooth) {
     readout += ` A ${pic.maxKink}° kink in the curve — over the ${level.tolerance}° tolerance.`;
     if (event === 'place') event = 'kink';
@@ -303,6 +374,8 @@ export function applyAction(level, state, action) {
   if (complete) {
     if (!pic.smooth) return fall(level, state, 'kink',
       `The ring cracks at the ${pic.maxKink}° kink and folds into the gorge. A smooth curve is a strong arch.`);
+    if (pic.springBad.length) return fall(level, state, 'spring',
+      `A springer wedges too flat for this span and the ring spreads off the abutment into the gorge. Springers need ${level.springMin}° or steeper.`);
     if (pic.margin < 0) return fall(level, state, 'thrust',
       'The thrust line walks out of the abutments and the ring spreads and falls. Heavy stones belong low.');
     state.status = 'holds';

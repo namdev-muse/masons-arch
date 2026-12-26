@@ -6,7 +6,7 @@
 <title>The Mason's Arch</title>
 <meta name="description" content="A 3D stone-arch building puzzle. Set voussoir stones from both abutments toward the keystone — a smooth curve and heavy stones low, or the ring falls into the gorge.">
 <link rel="icon" href="favicon.svg">
-<link rel="stylesheet" href="style.css?v=0.1.0">
+<link rel="stylesheet" href="style.css?v=0.2.0">
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
 </script>
@@ -39,7 +39,7 @@
 
   <div id="tray-wrap">
     <div id="tray-label">Mason's yard — tap a stone, then a glowing slot
-      <span id="tray-keys">keys 1–9 · A west · D east</span></div>
+      <span id="tray-keys">keys 1–0 Q–E · A west · D east</span></div>
     <div id="tray" role="listbox" aria-label="Yard stones"></div>
   </div>
 
@@ -80,7 +80,7 @@
   <section class="board small">
     <h2>How to build</h2>
     <p>One verb: <strong>place</strong>. Tap a stone in the yard tray
-    (or press <strong>1–9</strong>), then tap a glowing slot — the
+    (or press <strong>1–0</strong>, then <strong>Q–E</strong> for a fuller yard), then tap a glowing slot — the
     next open slot from either abutment, or press <strong>A</strong>
     / <strong>D</strong> to set it west or east. The
     <strong>keystone</strong> slot opens only when both sides meet it.</p>
@@ -142,6 +142,6 @@
   </section>
 </div>
 
-<script type="module" src="game.js?v=0.1.0"></script>
+<script type="module" src="game.js?v=0.2.0"></script>
 </body>
 </html>
