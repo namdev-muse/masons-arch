@@ -1,0 +1,343 @@
+// The Mason's Arch v0.1.0 — pure deterministic sim.
+// No DOM, no randomness: stone placement, thrust, kink stress,
+// named denials and ranks live here; the browser only animates them.
+export const VERSION = '0.1.0';
+
+// One verb: PLACE. Each arch is a row of voussoir slots spanning a
+// gorge between two abutments, built from both ends toward the
+// keystone slot in the middle. Tap a stone in the yard tray, then
+// tap a highlighted legal slot — the next open slot from either
+// abutment; the keystone slot opens only when both sides meet it.
+// Every stone carries a wedge angle (its taper, degrees) and a
+// weight. The arch stands when it is complete AND the thrust line
+// stays within the abutments' capacity AND neighbouring wedge
+// angles differ by at most the arch's tolerance (a smooth curve is
+// a strong arch; a sharp kink concentrates stress and the ring
+// cracks at the keystone). Heavy stones belong low, near the
+// abutments, where they load the thrust line least; a heavy crown
+// overloads it. Win = keystone placed and the arch holds.
+// Rank is deterministic: S = holds with stress margin at least
+// 18% of capacity and no stones struck back out; A = holds with
+// margin at least 7%; B = holds at all. Par is the minimum number
+// of placements (solver-certified in tests/bot.js); every M1 arch
+// solves at par = slot count with zero removals. R resets the
+// arch free, P pauses, M mutes, . waits a turn. Every refusal is
+// named and free: a slot that is not next from an abutment, the
+// keystone too early, a stone already in the ring, placing after
+// the arch holds or falls.
+//
+// Depth systems, DEFINED and bound here behind rules flags, sealed
+// in the UI as "?" chips at M1 and taught one at a time later
+// (mortar VII, wind VIII, striking IX, combined X-XII). Wall data
+// carries cure times, gust schedules and prop counts from M1 and
+// the scene shows them subtly (mortar sheen, gust pennants), but
+// they do not bind until unsealed:
+//   mortar   — a fresh joint is weak for cureTurns placements.
+//              Setting a heavy stone (weight >= heavyAt) against a
+//              fresh joint cracks it: a permanent stress spike.
+//              Waiting (.) lets the mortar cure.
+//   wind     — on scheduled gust turns a lateral load lands on
+//              the ring; a tall unfinished side catches more of
+//              it than a low one, and a centering prop (limited)
+//              braces one side, halving its share. If stress plus
+//              gust load passes capacity, the ring goes over.
+//   striking — X strikes the last stone back out of a side at a
+//              cost (a turn of dust and labour), the escape when
+//              the curve kinks wrong — but striking shakes any
+//              fresh joint beside it, cracking weak mortar.
+// Systems interact: wind punishes one-sided building, curing
+// punishes haste, striking fixes kinks but shakes joints. The
+// gorge shows stones, angles and weights, never the sequence.
+
+const st = (angle, weight) => ({ angle, weight });
+
+export const LEVELS = [
+  {
+    n: 1, name: 'The First Span', place: 'Dawn over the quarry gorge',
+    slots: 7, tolerance: 3, capacity: 34,
+    // Yard order is the tray order. A smooth ring exists:
+    // angles grade 14-12-10-8-10-12-14, heavy stones low.
+    yard: [st(10, 3), st(14, 3), st(8, 4), st(12, 4), st(14, 8), st(10, 7), st(12, 7)],
+    cureTurns: 2, heavyAt: 7, gusts: [5], gustLoad: 5, props: 1,
+    rules: { mortar: false, wind: false, striking: false },
+    par: 7,
+    hint: 'Tap a stone in the yard, then a glowing slot. Build from both abutments toward the keystone — neighbouring wedge angles must stay within 3° for a smooth curve, and heavy stones sit low.',
+    sky: [0x8fb4d8, 0xf6cf9a], fog: 0xe9cf9f, sun: 0xffe3b0, sunAt: [-11, 5.2],
+  },
+  {
+    n: 2, name: 'The Kinked Curve', place: 'The yard sorted by a lazy hand',
+    slots: 9, tolerance: 3, capacity: 46,
+    // Tray order tempts a kink: it runs near-sorted, then jumps.
+    // Sort by angle in your head — 16 down to the 8° keystone.
+    yard: [st(16, 7), st(14, 6), st(10, 4), st(12, 6), st(8, 3),
+      st(16, 6), st(12, 5), st(10, 5), st(14, 7)],
+    cureTurns: 2, heavyAt: 7, gusts: [4, 7], gustLoad: 6, props: 1,
+    rules: { mortar: false, wind: false, striking: false },
+    par: 9,
+    hint: 'The yard looks sorted and is not. A jump of more than 3° between neighbours kinks the curve and cracks the ring — lay the angles down smooth from both ends.',
+    sky: [0x84a8cf, 0xf3c48c], fog: 0xe4c493, sun: 0xffd9a0, sunAt: [-11, 4.6],
+  },
+  {
+    n: 3, name: 'The Heavy Keystone', place: 'A crown stone fit for a cathedral',
+    slots: 9, tolerance: 3, capacity: 48,
+    // The heaviest stone in the yard is cut at a crown angle.
+    // It cannot crown this arch: the thrust line will not carry
+    // it. Heavy stones low, a light stone at the crown — and the
+    // smooth curve still has to close.
+    // Ten stones, nine slots: one stone stays in the yard, and
+    // it had better be the 10-weight crown stone.
+    yard: [st(8, 10), st(16, 6), st(12, 9), st(10, 4), st(14, 5),
+      st(8, 3), st(16, 7), st(12, 5), st(10, 8), st(14, 9)],
+    cureTurns: 3, heavyAt: 8, gusts: [3, 6, 8], gustLoad: 7, props: 2,
+    rules: { mortar: false, wind: false, striking: false },
+    par: 9,
+    hint: 'That 10-weight crown stone is a trap: weight at the crown overloads the thrust line. Heavy stones belong low by the abutments; crown it light, and keep the curve smooth.',
+    sky: [0x7b9ec6, 0xf0b87e], fog: 0xdfb988, sun: 0xffcf92, sunAt: [-11, 4.0],
+  },
+];
+
+export function keystoneIndex(level) { return (level.slots - 1) / 2; }
+
+// How much a stone's weight loads the thrust line from a slot:
+// least at the abutments, most at the crown.
+export function slotLoad(level, slot) {
+  const mid = keystoneIndex(level);
+  const centred = 1 - Math.abs(slot - mid) / (mid + 1); // 1 crown → ~0 abutment
+  return 0.35 + 0.65 * centred;
+}
+
+export function createState(level) {
+  return {
+    level: level.n,
+    placed: new Array(level.slots).fill(null), // yard indices
+    placedTurn: new Array(level.slots).fill(-1),
+    used: new Array(level.yard.length).fill(false),
+    left: 0, right: 0, // stones built from each abutment
+    turn: 0, placements: 0, removals: 0, waits: 0,
+    cracks: 0, crackStress: 0, gustHits: 0,
+    propsLeft: level.props, propped: { left: false, right: false },
+    status: 'building', // building | holds | fallen
+    fallReason: null, rank: null,
+    readout: 'The centering stands ready. Choose a stone.',
+  };
+}
+
+// Next open slot from a side, or -1. The keystone slot is next
+// from both sides at once, and only then.
+export function nextSlot(level, state, side) {
+  const mid = keystoneIndex(level);
+  if (side === 'left') return state.left <= mid ? state.left : -1;
+  return state.right <= mid ? level.slots - 1 - state.right : -1;
+}
+
+export function legalSlots(level, state) {
+  if (state.status !== 'building') return [];
+  const out = [];
+  const l = nextSlot(level, state, 'left');
+  const r = nextSlot(level, state, 'right');
+  if (l >= 0 && state.placed[l] === null) out.push(l);
+  if (r >= 0 && r !== l && state.placed[r] === null) out.push(r);
+  return out;
+}
+
+// Current stress picture. Shows state only — never a solution.
+export function stressOf(level, state) {
+  let thrust = 0;
+  let maxKink = 0;
+  let kinkAt = -1;
+  for (let i = 0; i < level.slots; i++) {
+    const yi = state.placed[i];
+    if (yi === null) continue;
+    thrust += level.yard[yi].weight * slotLoad(level, i);
+    if (i + 1 < level.slots && state.placed[i + 1] !== null) {
+      const d = Math.abs(level.yard[yi].angle - level.yard[state.placed[i + 1]].angle);
+      if (d > maxKink) { maxKink = d; kinkAt = i; }
+    }
+  }
+  const leftW = sideWeight(level, state, 'left');
+  const rightW = sideWeight(level, state, 'right');
+  const lean = Math.abs(leftW - rightW) * 0.15;
+  const kinkStress = Math.max(0, maxKink - level.tolerance) * 2.5;
+  const stress = thrust + lean + kinkStress + state.crackStress;
+  return {
+    thrust, lean, maxKink, kinkAt, kinkStress,
+    crackStress: state.crackStress, stress,
+    capacity: level.capacity,
+    margin: level.capacity - stress,
+    marginRatio: (level.capacity - stress) / level.capacity,
+    smooth: maxKink <= level.tolerance,
+  };
+}
+
+function sideWeight(level, state, side) {
+  const mid = keystoneIndex(level);
+  let w = 0;
+  for (let i = 0; i < level.slots; i++) {
+    if (state.placed[i] === null) continue;
+    if (side === 'left' ? i < mid : i > mid) w += level.yard[state.placed[i]].weight;
+  }
+  return w;
+}
+
+function rankFor(level, state, s) {
+  if (s.marginRatio >= 0.18 && state.removals === 0) return 'S';
+  if (s.marginRatio >= 0.07) return 'A';
+  return 'B';
+}
+
+function freshJoint(level, state, slot) {
+  // A joint beside `slot` is fresh while its stone was set fewer
+  // than cureTurns turns ago.
+  for (const nb of [slot - 1, slot + 1]) {
+    if (nb < 0 || nb >= level.slots) continue;
+    if (state.placed[nb] !== null &&
+        state.turn - state.placedTurn[nb] < level.cureTurns) return nb;
+  }
+  return -1;
+}
+
+function gustLoadNow(level, state) {
+  const mid = keystoneIndex(level);
+  const tall = Math.max(state.left, state.right) / Math.max(1, mid);
+  const complete = state.placed.every((p) => p !== null);
+  let load = level.gustLoad * (0.4 + 0.6 * tall) * (complete ? 0.3 : 1);
+  const tallSide = state.left >= state.right ? 'left' : 'right';
+  if (state.propped[tallSide]) load *= 0.5;
+  return load;
+}
+
+function deny(state, readout) {
+  state.readout = readout;
+  return { ok: false, readout };
+}
+
+// Apply one action. Returns {ok, readout, event?}. Denials are
+// named and free: no turn passes, nothing is spent.
+// Actions: {type:'place', stone, slot} | {type:'wait'} |
+//          {type:'strike', side} | {type:'prop', side}
+export function applyAction(level, state, action) {
+  if (state.status !== 'building') {
+    return deny(state, state.status === 'holds'
+      ? 'The arch already holds. Nothing more to set.'
+      : 'The ring is down. Press R and build it again.');
+  }
+  if (action.type === 'wait') {
+    state.turn++; state.waits++;
+    state.readout = 'You wait on the scaffold. The mortar cures.';
+    return afterTurn(level, state, 'wait');
+  }
+  if (action.type === 'prop') {
+    if (!level.rules.wind) return deny(state, 'Centering props are sealed until Arch VIII.');
+    if (state.propped[action.side]) return deny(state, `The ${action.side} side is already propped.`);
+    if (state.propsLeft <= 0) return deny(state, 'No props left in the yard.');
+    state.propsLeft--; state.propped[action.side] = true; state.turn++;
+    state.readout = `A prop braces the ${action.side} centering against the wind.`;
+    return afterTurn(level, state, 'prop');
+  }
+  if (action.type === 'strike') {
+    if (!level.rules.striking) return deny(state, 'Striking stones out is sealed until Arch IX. R resets the whole arch.');
+    const side = action.side;
+    const count = side === 'left' ? state.left : state.right;
+    const mid = keystoneIndex(level);
+    if (count === 0 || count > mid) return deny(state, `Nothing to strike on the ${side} side.`);
+    const slot = side === 'left' ? count - 1 : level.slots - count;
+    const yi = state.placed[slot];
+    const shakesFresh = level.rules.mortar && freshJoint(level, state, slot) >= 0;
+    state.placed[slot] = null; state.placedTurn[slot] = -1;
+    state.used[yi] = false;
+    if (side === 'left') state.left--; else state.right--;
+    state.removals++; state.turn++;
+    let readout = `Struck out: the ${level.yard[yi].angle}° stone returns to the yard.`;
+    if (shakesFresh) {
+      state.cracks++; state.crackStress += 2;
+      readout += ' The blow shakes a fresh joint — it cracks.';
+    }
+    state.readout = readout;
+    return afterTurn(level, state, 'strike');
+  }
+  if (action.type !== 'place') return deny(state, 'That is not mason\'s work.');
+
+  const { stone, slot } = action;
+  if (stone === null || stone === undefined || stone < 0 || stone >= level.yard.length) {
+    return deny(state, 'Choose a stone from the yard first.');
+  }
+  if (state.used[stone]) return deny(state, 'That stone is already in the ring.');
+  const mid = keystoneIndex(level);
+  const legal = legalSlots(level, state);
+  if (!legal.includes(slot)) {
+    if (slot === mid) return deny(state, 'The keystone slot opens only when both sides meet it.');
+    if (slot >= 0 && slot < level.slots && state.placed[slot] !== null) {
+      return deny(state, 'That slot is already set.');
+    }
+    return deny(state, 'Stones go on next to the abutments — that slot is not next from either side.');
+  }
+
+  const s = level.yard[stone];
+  state.placed[slot] = stone;
+  state.placedTurn[slot] = state.turn + 1;
+  state.used[stone] = true;
+  if (slot < mid) state.left++;
+  else if (slot > mid) state.right++;
+  else { state.left++; state.right++; }
+  state.placements++; state.turn++;
+
+  let readout = slot === mid
+    ? `The keystone drops in: ${s.angle}°, weight ${s.weight}.`
+    : `Set: ${s.angle}° wedge, weight ${s.weight}, ${slot < mid ? 'west' : 'east'} side.`;
+  let event = slot === mid ? 'keystone' : 'place';
+
+  if (level.rules.mortar && s.weight >= level.heavyAt &&
+      freshJoint(level, state, slot) >= 0) {
+    state.cracks++; state.crackStress += 3;
+    readout += ' The heavy bed cracks the fresh joint beside it.';
+    event = 'crack';
+  }
+  const pic = stressOf(level, state);
+  if (!pic.smooth) {
+    readout += ` A ${pic.maxKink}° kink in the curve — over the ${level.tolerance}° tolerance.`;
+    if (event === 'place') event = 'kink';
+  }
+  state.readout = readout;
+
+  const complete = state.placed.every((p) => p !== null);
+  if (complete) {
+    if (!pic.smooth) return fall(level, state, 'kink',
+      `The ring cracks at the ${pic.maxKink}° kink and folds into the gorge. A smooth curve is a strong arch.`);
+    if (pic.margin < 0) return fall(level, state, 'thrust',
+      'The thrust line walks out of the abutments and the ring spreads and falls. Heavy stones belong low.');
+    state.status = 'holds';
+    state.rank = rankFor(level, state, pic);
+    state.readout = `The arch holds. Stress margin ${pic.margin.toFixed(1)} of ${level.capacity}.`;
+    return { ok: true, readout: state.readout, event: 'holds' };
+  }
+  return afterTurn(level, state, event);
+}
+
+function fall(level, state, reason, readout) {
+  state.status = 'fallen';
+  state.fallReason = reason;
+  state.readout = readout;
+  return { ok: true, readout, event: 'fall' };
+}
+
+function afterTurn(level, state, event) {
+  if (level.rules.wind && level.gusts.includes(state.turn)) {
+    const load = gustLoadNow(level, state);
+    const pic = stressOf(level, state);
+    state.gustHits++;
+    if (pic.stress + load > level.capacity) {
+      return fall(level, state, 'wind',
+        'A gust takes the tall side and the unfinished ring goes over into the gorge.');
+    }
+    state.readout += ` A gust leans on the centering (+${load.toFixed(1)} load) and passes.`;
+    return { ok: true, readout: state.readout, event: 'gust' };
+  }
+  if (level.rules.mortar) {
+    const pic = stressOf(level, state);
+    if (pic.stress > level.capacity && state.placements > 0) {
+      return fall(level, state, 'mortar',
+        'Cracked joints give way and the ring slumps off the centering.');
+    }
+  }
+  return { ok: true, readout: state.readout, event };
+}

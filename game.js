@@ -1,0 +1,886 @@
+// The Mason's Arch v0.1.0 — dawn quarry gorge, timber centering,
+// limestone voussoirs. The sim lives in physics.js; this file
+// only renders and animates it.
+import * as THREE from 'three';
+import {
+  VERSION, LEVELS, createState, applyAction, legalSlots,
+  nextSlot, stressOf, keystoneIndex,
+} from './physics.js?v=0.1.0';
+
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+
+// ---------- persistent progress + settings ----------
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } },
+};
+let progress = store.get('masons-arch-progress', { unlocked: 1, ranks: {} });
+if (params.get('unlock') === '1') progress.unlocked = LEVELS.length;
+let settings = { sound: true, volume: 80, shake: false, flash: false,
+  ...store.get('masons-arch-settings', {}) };
+
+// ---------- audio (Web Audio synth, no assets) ----------
+let audioCtx = null;
+function audio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  return audioCtx;
+}
+function tone(freq, dur, type = 'sine', gain = 0.2, slideTo = null) {
+  if (!settings.sound) return;
+  const ctx = audio(); const t = ctx.currentTime;
+  const osc = ctx.createOscillator(); const g = ctx.createGain();
+  osc.type = type; osc.frequency.setValueAtTime(freq, t);
+  if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+  g.gain.setValueAtTime(gain * settings.volume / 100, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  osc.connect(g).connect(ctx.destination); osc.start(t); osc.stop(t + dur);
+}
+function noiseBurst(dur, gain = 0.25, freq = 900) {
+  if (!settings.sound) return;
+  const ctx = audio(); const t = ctx.currentTime;
+  const len = Math.floor(ctx.sampleRate * dur);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  const src = ctx.createBufferSource(); src.buffer = buf;
+  const filter = ctx.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = freq;
+  const g = ctx.createGain(); g.gain.value = gain * settings.volume / 100;
+  src.connect(filter).connect(g).connect(ctx.destination); src.start(t);
+}
+const sfx = {
+  hover: () => tone(660, 0.05, 'triangle', 0.05),
+  select: () => { tone(420, 0.07, 'triangle', 0.1); noiseBurst(0.05, 0.06, 2400); },
+  deny: () => tone(160, 0.14, 'square', 0.07, 120),
+  place: () => { tone(95, 0.22, 'sine', 0.5, 55); noiseBurst(0.12, 0.22, 700); },
+  keystone: () => { tone(75, 0.4, 'sine', 0.65, 42); noiseBurst(0.25, 0.3, 550); },
+  kink: () => { noiseBurst(0.18, 0.3, 3200); tone(210, 0.2, 'sawtooth', 0.08, 140); },
+  crack: () => { noiseBurst(0.3, 0.4, 3800); tone(140, 0.3, 'sawtooth', 0.1, 80); },
+  holds: () => [523, 659, 784, 1047].forEach((f, i) =>
+    setTimeout(() => tone(f, 0.5, 'triangle', 0.16), i * 130)),
+  fall: () => { noiseBurst(0.9, 0.5, 500); tone(70, 0.9, 'sine', 0.5, 34); },
+};
+
+// ---------- renderer / scene ----------
+const canvas = $('scene');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 200);
+const CAM_HOME = new THREE.Vector3(0, 3.4, 17.5);
+camera.position.copy(CAM_HOME);
+
+let level = LEVELS[0];
+let state = createState(level);
+let screen = 'menu';
+let selected = null;
+let trauma = 0;
+let builtForMenu = true;
+
+scene.fog = new THREE.Fog(level.fog, 26, 70);
+const hemi = new THREE.HemisphereLight(0xbdd3ea, 0x8a6f4d, 0.85);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(level.sun, 2.4);
+sun.position.set(level.sunAt[0], level.sunAt[1] + 6, 9);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -14; sun.shadow.camera.right = 14;
+sun.shadow.camera.top = 12; sun.shadow.camera.bottom = -10;
+scene.add(sun);
+const fill = new THREE.DirectionalLight(0x9db8d8, 0.5);
+fill.position.set(10, 4, 8);
+scene.add(fill);
+
+// ---------- procedural textures ----------
+function canvasTexture(w, h, draw) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+let seed = 7;
+const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+const limestoneTex = canvasTexture(256, 256, (g, w, h) => {
+  g.fillStyle = '#d9c9a4'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 2600; i++) {
+    g.fillStyle = `rgba(${120 + rnd() * 90},${100 + rnd() * 70},${60 + rnd() * 50},${0.12 + rnd() * 0.2})`;
+    g.fillRect(rnd() * w, rnd() * h, 2 + rnd() * 5, 1 + rnd() * 3);
+  }
+  g.strokeStyle = 'rgba(90,74,48,.35)'; g.lineWidth = 1.4;
+  for (let i = 0; i < 26; i++) { // chisel marks
+    const x = rnd() * w, y = rnd() * h;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + 14 + rnd() * 22, y + 3 - rnd() * 6); g.stroke();
+  }
+});
+const timberTex = canvasTexture(256, 128, (g, w, h) => {
+  g.fillStyle = '#8a6844'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 42; i++) {
+    g.strokeStyle = `rgba(${60 + rnd() * 50},${38 + rnd() * 34},18,${0.25 + rnd() * 0.3})`;
+    g.lineWidth = 1 + rnd() * 2.4;
+    const y = rnd() * h;
+    g.beginPath(); g.moveTo(0, y);
+    g.bezierCurveTo(w * 0.3, y + 4 - rnd() * 8, w * 0.7, y + 4 - rnd() * 8, w, y);
+    g.stroke();
+  }
+});
+const riverTex = canvasTexture(256, 256, (g, w, h) => {
+  g.fillStyle = '#4a6b84'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 90; i++) {
+    g.strokeStyle = `rgba(210,228,240,${0.1 + rnd() * 0.3})`;
+    g.lineWidth = 1 + rnd() * 2;
+    const y = rnd() * h, x = rnd() * w;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + 22 + rnd() * 60, y); g.stroke();
+  }
+});
+riverTex.repeat.set(6, 2);
+
+// ---------- materials ----------
+const MAT = {
+  limestone: new THREE.MeshStandardMaterial({ map: limestoneTex, roughness: 0.92 }),
+  limestoneDark: new THREE.MeshStandardMaterial({ map: limestoneTex, color: 0xb8a888, roughness: 0.95 }),
+  keystone: new THREE.MeshStandardMaterial({ map: limestoneTex, color: 0xf0d9ae, roughness: 0.85 }),
+  timber: new THREE.MeshStandardMaterial({ map: timberTex, roughness: 0.9 }),
+  timberDark: new THREE.MeshStandardMaterial({ map: timberTex, color: 0x9a7a58, roughness: 0.95 }),
+  pine: new THREE.MeshStandardMaterial({ color: 0x2e4a38, roughness: 1 }),
+  pineFar: new THREE.MeshStandardMaterial({ color: 0x46606a, roughness: 1 }),
+  trunk: new THREE.MeshStandardMaterial({ color: 0x5c4630, roughness: 1 }),
+  rust: new THREE.MeshStandardMaterial({ color: 0xa34a24, roughness: 0.8 }),
+  pennant: new THREE.MeshStandardMaterial({ color: 0xb4552a, side: THREE.DoubleSide, roughness: 0.9 }),
+  pennantGold: new THREE.MeshStandardMaterial({ color: 0xd9a441, side: THREE.DoubleSide, roughness: 0.9 }),
+  ghost: new THREE.MeshStandardMaterial({
+    color: 0xf2c879, transparent: true, opacity: 0.3,
+    emissive: 0xa86a1e, emissiveIntensity: 0.55, roughness: 0.6,
+  }),
+  mortar: new THREE.MeshStandardMaterial({
+    color: 0xf4ecd8, transparent: true, opacity: 0.65, roughness: 0.35,
+  }),
+};
+const strataTex = limestoneTex.clone();
+strataTex.repeat.set(5, 1);
+strataTex.needsUpdate = true;
+const strataMats = [0x9c8871, 0x8a7460, 0xa89274, 0x7d6752, 0x96805f, 0x71604e]
+  .map((c) => new THREE.MeshStandardMaterial({ map: strataTex, color: c, roughness: 1 }));
+
+function box(w, h, d, mat, x, y, z, parent = scene) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z);
+  m.castShadow = true; m.receiveShadow = true;
+  parent.add(m);
+  return m;
+}
+function beamBetween(a, b, thickness, mat, parent = scene) {
+  const dir = new THREE.Vector3().subVectors(b, a);
+  const len = dir.length();
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(thickness, thickness, len, 7), mat);
+  m.position.copy(a).addScaledVector(dir, 0.5);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+  m.castShadow = true; m.receiveShadow = true;
+  parent.add(m);
+  return m;
+}
+
+// ---------- world: sky, gorge, river, pines ----------
+const world = new THREE.Group();
+scene.add(world);
+{
+  const skyTex = canvasTexture(64, 512, (g, w, h) => {
+    const grad = g.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, '#5d84b4'); grad.addColorStop(0.34, '#8fb0d2');
+    grad.addColorStop(0.47, '#e9cf9f'); grad.addColorStop(0.53, '#f2b47e');
+    grad.addColorStop(0.62, '#c98d63'); grad.addColorStop(1, '#7a5c44');
+    g.fillStyle = grad; g.fillRect(0, 0, w, h);
+  });
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(90, 24, 16),
+    new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false }));
+  world.add(sky);
+  const sunDisc = new THREE.Mesh(new THREE.CircleGeometry(3.2, 32),
+    new THREE.MeshBasicMaterial({ color: 0xffe9bb, fog: false, transparent: true, opacity: 0.95 }));
+  sunDisc.position.set(-26, 9, -55);
+  world.add(sunDisc);
+  const halo = new THREE.Mesh(new THREE.CircleGeometry(7.5, 32),
+    new THREE.MeshBasicMaterial({ color: 0xffd9a0, fog: false, transparent: true, opacity: 0.3 }));
+  halo.position.copy(sunDisc.position).z -= 0.5;
+  world.add(halo);
+}
+// Distant pine ridges.
+for (const [z, y, mat, s] of [[-26, 2.5, MAT.pineFar, 1.5], [-19, 1.2, MAT.pineFar, 1.1]]) {
+  for (let x = -34; x <= 34; x += 2.1) {
+    const hgt = (3.4 + rnd() * 2.6) * s;
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(1.15 * s, hgt, 7), mat);
+    cone.position.set(x + rnd(), y + hgt / 2 - 1.6, z + rnd() * 2);
+    world.add(cone);
+  }
+  box(76, 3.4, 2, mat, 0, y - 2.6, z, world);
+}
+// Far gorge wall closing the backdrop behind the arch.
+{
+  const far = new THREE.Group();
+  for (let i = 0; i < 6; i++) {
+    box(46, 1.7, 2, strataMats[(i + 2) % strataMats.length],
+      (rnd() - 0.5) * 2, -5.6 + i * 1.62, -17 - i * 0.35, far);
+  }
+  world.add(far);
+}
+// Gorge cliffs: stacked strata with jitter, both banks.
+function cliff(side) {
+  const g = new THREE.Group();
+  for (let i = 0; i < 7; i++) {
+    const y = -6.4 + i * 1.28;
+    const inset = i * 0.34 + rnd() * 0.22;
+    const w = 13.5 - inset;
+    const m = box(w, 1.34, 7.5 - i * 0.3, strataMats[i % strataMats.length],
+      side * (5.1 + w / 2 - 0.4), y, -0.6 + rnd() * 0.3, g);
+    m.rotation.z = side * (rnd() - 0.5) * 0.012;
+  }
+  // Grassy lip + scattered boulders.
+  box(13.5, 0.35, 7.6, new THREE.MeshStandardMaterial({ color: 0x6d7d45, roughness: 1 }),
+    side * 11.4, 2.55, -0.6, g);
+  for (let i = 0; i < 9; i++) {
+    const b = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24 + rnd() * 0.4, 0),
+      MAT.limestoneDark);
+    b.position.set(side * (6.2 + rnd() * 9), 2.85, -3.4 + rnd() * 6);
+    b.rotation.set(rnd() * 3, rnd() * 3, rnd() * 3);
+    b.castShadow = b.receiveShadow = true;
+    g.add(b);
+  }
+  world.add(g);
+  return g;
+}
+cliff(-1); cliff(1);
+// River far below.
+const river = new THREE.Mesh(new THREE.PlaneGeometry(60, 16),
+  new THREE.MeshStandardMaterial({ map: riverTex, roughness: 0.35, metalness: 0.1 }));
+river.rotation.x = -Math.PI / 2;
+river.position.set(0, -6.9, 0);
+river.receiveShadow = true;
+world.add(river);
+// Pines on both banks.
+function pine(x, y, z, s) {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.09 * s, 0.13 * s, 0.9 * s, 6), MAT.trunk);
+  trunk.position.y = 0.45 * s; trunk.castShadow = true; g.add(trunk);
+  for (let i = 0; i < 3; i++) {
+    const cone = new THREE.Mesh(
+      new THREE.ConeGeometry((0.95 - i * 0.24) * s, 1.25 * s, 8), MAT.pine);
+    cone.position.y = (1.15 + i * 0.72) * s;
+    cone.castShadow = true; g.add(cone);
+  }
+  g.position.set(x, y, z);
+  g.rotation.y = rnd() * Math.PI;
+  world.add(g);
+}
+for (const [x, z, s] of [[-8.6, -3.2, 1.25], [-11.5, -1.4, 1.5], [-14, -3.6, 1.15],
+  [-7.4, 2.6, 0.95], [9.2, -3.4, 1.35], [12.6, -1.8, 1.55], [15, -3.8, 1.2],
+  [8.1, 2.8, 0.9], [-16.5, 0.5, 1.4], [17, 0.8, 1.45]]) pine(x, 2.72, z, s * 0.82);
+// Crane / jib silhouette on the east bank.
+{
+  const g = new THREE.Group();
+  beamBetween(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 4.6, 0), 0.13, MAT.timberDark, g);
+  beamBetween(new THREE.Vector3(-0.9, 0, 0.5), new THREE.Vector3(0, 2.2, 0), 0.08, MAT.timberDark, g);
+  beamBetween(new THREE.Vector3(-0.9, 0, -0.5), new THREE.Vector3(0, 2.2, 0), 0.08, MAT.timberDark, g);
+  beamBetween(new THREE.Vector3(0, 4.6, 0), new THREE.Vector3(-3.6, 5.5, 0), 0.1, MAT.timberDark, g);
+  beamBetween(new THREE.Vector3(0, 4.6, 0), new THREE.Vector3(1.6, 3.4, 0), 0.07, MAT.timberDark, g);
+  beamBetween(new THREE.Vector3(-3.6, 5.5, 0), new THREE.Vector3(-3.6, 2.5, 0), 0.022, MAT.trunk, g);
+  const hookStone = box(0.85, 0.62, 0.7, MAT.limestone, -3.6, 2.1, 0, g);
+  hookStone.rotation.z = 0.06;
+  g.position.set(11.2, 2.72, -3.1);
+  g.scale.setScalar(0.82);
+  world.add(g);
+}
+// Stone piles (the yard's spare stock) on both banks.
+for (const side of [-1, 1]) {
+  for (let i = 0; i < 6; i++) {
+    const m = box(0.9 + rnd() * 0.5, 0.42, 0.75, i % 2 ? MAT.limestone : MAT.limestoneDark,
+      side * (7 + rnd() * 1.6), 2.95 + Math.floor(i / 3) * 0.44, 1.9 + rnd() * 0.7, world);
+    m.rotation.y = (rnd() - 0.5) * 0.5;
+  }
+}
+
+// ---------- arch geometry ----------
+const ARCH = { cx: 0, cy: -0.9, radius: 5.3 };
+function slotTheta(lv, slot) {
+  const t = lv.slots === 1 ? 0.5 : slot / (lv.slots - 1);
+  return THREE.MathUtils.degToRad(THREE.MathUtils.lerp(158, 22, t));
+}
+function slotPos(lv, slot, rOff = 0) {
+  const th = slotTheta(lv, slot);
+  return new THREE.Vector3(
+    ARCH.cx + Math.cos(th) * (ARCH.radius + rOff),
+    ARCH.cy + Math.sin(th) * (ARCH.radius + rOff), 0);
+}
+function voussoirGeometry(lv, stone) {
+  const dTheta = THREE.MathUtils.degToRad(136 / (lv.slots - 1));
+  const arc = ARCH.radius * dTheta;
+  const taper = stone.angle / 16;
+  const wIn = arc * (0.9 - 0.26 * taper);
+  const wOut = arc * (0.86 + 0.3 * taper);
+  const depth = 1.42;
+  const thick = 1.25 + stone.weight * 0.055;
+  const shape = new THREE.Shape();
+  shape.moveTo(-wOut / 2, depth / 2);
+  shape.lineTo(wOut / 2, depth / 2);
+  shape.lineTo(wIn / 2, -depth / 2);
+  shape.lineTo(-wIn / 2, -depth / 2);
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape,
+    { depth: thick, bevelEnabled: true, bevelThickness: 0.035, bevelSize: 0.035, bevelSegments: 1 });
+  geo.translate(0, 0, -thick / 2);
+  return geo;
+}
+
+const archGroup = new THREE.Group();
+scene.add(archGroup);
+const ghostGroup = new THREE.Group();
+scene.add(ghostGroup);
+const scaffoldGroup = new THREE.Group();
+scene.add(scaffoldGroup);
+let stoneMeshes = new Map(); // slot -> mesh
+let ghostMeshes = [];
+let pennants = [];
+let falling = [];
+
+function buildScaffold(lv) {
+  scaffoldGroup.clear();
+  pennants = [];
+  // Abutments with quoins under both springing slots.
+  for (const side of [-1, 1]) {
+    const base = slotPos(lv, side < 0 ? 0 : lv.slots - 1, -0.55);
+    for (let i = 0; i < 5; i++) {
+      const w = 2.5 - i * 0.16;
+      const m = box(w, 0.72, 2.3, i % 2 ? MAT.limestoneDark : MAT.limestone,
+        base.x + side * i * 0.06, base.y - 0.4 - i * 0.7, 0, scaffoldGroup);
+      m.rotation.y = (i % 2 ? 1 : -1) * 0.02;
+      // Quoin teeth on the gorge face.
+      box(0.38, 0.6, 2.36, MAT.limestoneDark,
+        base.x - side * (w / 2 - 0.2), base.y - 0.4 - i * 0.7, 0, scaffoldGroup);
+    }
+    // Pennant pole (gust tell) on each abutment.
+    const poleTop = new THREE.Vector3(base.x + side * 0.9, base.y + 2.5, 0.9);
+    beamBetween(new THREE.Vector3(base.x + side * 0.9, base.y - 0.2, 0.9),
+      poleTop, 0.045, MAT.timberDark, scaffoldGroup);
+    const flagShape = new THREE.Shape();
+    flagShape.moveTo(0, 0); flagShape.lineTo(1.05, -0.17); flagShape.lineTo(0, -0.36);
+    flagShape.closePath();
+    const flag = new THREE.Mesh(new THREE.ShapeGeometry(flagShape),
+      side < 0 ? MAT.pennant : MAT.pennantGold);
+    flag.position.copy(poleTop);
+    flag.castShadow = true;
+    scaffoldGroup.add(flag);
+    pennants.push(flag);
+  }
+  // Timber centering arc + radial struts + posts to the gorge.
+  const arcPts = [];
+  for (let i = 0; i <= 28; i++) {
+    const th = THREE.MathUtils.degToRad(THREE.MathUtils.lerp(160, 20, i / 28));
+    arcPts.push(new THREE.Vector3(
+      ARCH.cx + Math.cos(th) * (ARCH.radius - 0.78),
+      ARCH.cy + Math.sin(th) * (ARCH.radius - 0.78), 0));
+  }
+  for (let i = 0; i < arcPts.length - 1; i++) {
+    beamBetween(arcPts[i].clone().setZ(0.62), arcPts[i + 1].clone().setZ(0.62),
+      0.085, MAT.timber, scaffoldGroup);
+    beamBetween(arcPts[i].clone().setZ(-0.62), arcPts[i + 1].clone().setZ(-0.62),
+      0.085, MAT.timber, scaffoldGroup);
+    if (i % 4 === 0) beamBetween(arcPts[i].clone().setZ(-0.62),
+      arcPts[i].clone().setZ(0.62), 0.06, MAT.timberDark, scaffoldGroup);
+  }
+  for (const fx of [-3.4, -1.7, 0, 1.7, 3.4]) {
+    const topY = ARCH.cy + Math.sqrt(Math.max(0.5,
+      (ARCH.radius - 0.78) ** 2 - fx * fx));
+    for (const z of [-0.62, 0.62]) {
+      beamBetween(new THREE.Vector3(fx, -6.6, z),
+        new THREE.Vector3(fx, topY - 0.1, z), 0.09, MAT.timberDark, scaffoldGroup);
+    }
+    beamBetween(new THREE.Vector3(fx, -2.2, -0.62),
+      new THREE.Vector3(fx, -2.2, 0.62), 0.06, MAT.timber, scaffoldGroup);
+  }
+  // Plumb line from the keystone slot.
+  const kp = slotPos(lv, keystoneIndex(lv), 0.75);
+  beamBetween(kp, kp.clone().setY(kp.y - 2.3), 0.016, MAT.trunk, scaffoldGroup);
+  const bob = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.3, 10), MAT.rust);
+  bob.position.set(kp.x, kp.y - 2.45, 0);
+  bob.rotation.x = Math.PI;
+  bob.castShadow = true;
+  scaffoldGroup.add(bob);
+}
+
+function stoneMesh(lv, slot, stoneIdx) {
+  const stone = lv.yard[stoneIdx];
+  const isKey = slot === keystoneIndex(lv);
+  const mesh = new THREE.Mesh(voussoirGeometry(lv, stone),
+    isKey ? MAT.keystone : (slot % 2 ? MAT.limestone : MAT.limestoneDark));
+  mesh.position.copy(slotPos(lv, slot));
+  mesh.rotation.z = slotTheta(lv, slot) - Math.PI / 2;
+  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.userData.slot = slot;
+  return mesh;
+}
+
+// Dust puff pool.
+const DUST_N = 240;
+const dustPos = new Float32Array(DUST_N * 3);
+const dustVel = new Float32Array(DUST_N * 3);
+const dustLife = new Float32Array(DUST_N);
+const dustGeo = new THREE.BufferGeometry();
+dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({
+  color: 0xe8d9b8, size: 0.14, transparent: true, opacity: 0.85, depthWrite: false,
+}));
+dust.frustumCulled = false;
+scene.add(dust);
+let dustCursor = 0;
+function puff(at, count = 26, spread = 1.1) {
+  for (let i = 0; i < count; i++) {
+    const j = dustCursor; dustCursor = (dustCursor + 1) % DUST_N;
+    dustPos[j * 3] = at.x + (Math.random() - 0.5) * 0.7;
+    dustPos[j * 3 + 1] = at.y + (Math.random() - 0.5) * 0.5;
+    dustPos[j * 3 + 2] = at.z + (Math.random() - 0.5) * 0.9;
+    dustVel[j * 3] = (Math.random() - 0.5) * spread;
+    dustVel[j * 3 + 1] = Math.random() * 0.7;
+    dustVel[j * 3 + 2] = (Math.random() - 0.5) * spread;
+    dustLife[j] = 0.7 + Math.random() * 0.6;
+  }
+}
+
+let settleAnim = null; // {mesh, from, to, t}
+function refreshArch(animateSlot = -1) {
+  archGroup.clear();
+  stoneMeshes = new Map();
+  for (let slot = 0; slot < level.slots; slot++) {
+    const yi = state.placed[slot];
+    if (yi === null) continue;
+    const mesh = stoneMesh(level, slot, yi);
+    archGroup.add(mesh);
+    stoneMeshes.set(slot, mesh);
+    // Mortar sheen on fresh joints (subtle tell, binds from VII).
+    if (state.turn - state.placedTurn[slot] < level.cureTurns &&
+        state.status === 'building') {
+      const sheen = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.16, 1.5), MAT.mortar);
+      const th = slotTheta(level, slot);
+      sheen.position.copy(slotPos(level, slot));
+      sheen.rotation.z = th - Math.PI / 2;
+      archGroup.add(sheen);
+    }
+    if (slot === animateSlot) {
+      const to = mesh.position.clone();
+      mesh.position.copy(to).y += 1.5;
+      settleAnim = { mesh, from: mesh.position.clone(), to, t: 0 };
+    }
+  }
+  refreshGhosts();
+}
+function refreshGhosts() {
+  ghostGroup.clear();
+  ghostMeshes = [];
+  if (screen !== 'play' || state.status !== 'building') return;
+  for (const slot of legalSlots(level, state)) {
+    const probe = selected !== null ? level.yard[selected] : { angle: 12, weight: 5 };
+    const ghost = new THREE.Mesh(voussoirGeometry(level, probe), MAT.ghost);
+    ghost.position.copy(slotPos(level, slot));
+    ghost.rotation.z = slotTheta(level, slot) - Math.PI / 2;
+    ghost.userData.slot = slot;
+    // Generous invisible hit box around the ghost.
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.9, 2.2),
+      new THREE.MeshBasicMaterial({ visible: false }));
+    hit.position.copy(ghost.position);
+    hit.rotation.z = ghost.rotation.z;
+    hit.userData.slot = slot;
+    ghostGroup.add(ghost, hit);
+    ghostMeshes.push(hit);
+  }
+}
+
+// ---------- UI ----------
+const ROMAN_NAME = (lv) => `Arch ${ROMAN[lv.n - 1]}`;
+function show(id) { $(id).classList.remove('hidden'); }
+function hide(id) { $(id).classList.add('hidden'); }
+function banner(text, ms = 1600) {
+  const b = $('banner');
+  b.textContent = text;
+  b.classList.remove('hidden');
+  clearTimeout(banner.timer);
+  banner.timer = setTimeout(() => b.classList.add('hidden'), ms);
+}
+function floater(text, worldPos, size = 22) {
+  const v = worldPos.clone().project(camera);
+  const el = document.createElement('div');
+  el.className = 'floater';
+  el.textContent = text;
+  el.style.left = `${(v.x * 0.5 + 0.5) * innerWidth}px`;
+  el.style.top = `${(-v.y * 0.5 + 0.5) * innerHeight}px`;
+  el.style.fontSize = `${size}px`;
+  $('floaters').appendChild(el);
+  setTimeout(() => el.remove(), 1200);
+}
+
+function refreshTray() {
+  const tray = $('tray');
+  tray.innerHTML = '';
+  level.yard.forEach((stone, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'stone-card' +
+      (state.used[i] ? ' used' : '') + (selected === i ? ' selected' : '');
+    btn.setAttribute('role', 'option');
+    btn.setAttribute('aria-label',
+      `Stone ${i + 1}: wedge ${stone.angle} degrees, weight ${stone.weight}`);
+    const taper = Math.round(6 + stone.angle * 1.5);
+    btn.innerHTML = `<span class="key">${(i + 1) % 10}</span>` +
+      `<span class="wedge" style="--taper:${taper}%"></span>` +
+      `<span class="angle">${stone.angle}°</span>` +
+      `<span class="weight">wt ${stone.weight}</span>`;
+    btn.addEventListener('click', () => selectStone(i));
+    btn.addEventListener('mouseenter', () => sfx.hover());
+    tray.appendChild(btn);
+  });
+}
+function refreshHud() {
+  const pic = stressOf(level, state);
+  $('arch-name').textContent = level.name;
+  $('arch-sub').textContent = `${level.place} · ${ROMAN_NAME(level)}`;
+  $('hint').textContent = level.hint;
+  $('stress-count').textContent = pic.margin.toFixed(1);
+  $('stress-sub').textContent =
+    `margin · par ${level.par} · set ${state.placements}/${level.slots}`;
+  const frac = Math.max(0, Math.min(1, pic.margin / level.capacity));
+  $('stress-fill').style.width = `${frac * 100}%`;
+  $('readout').textContent = state.readout;
+  document.querySelectorAll('#rule-chips .chip').forEach((chip, i) => {
+    const key = ['mortar', 'wind', 'striking'][i];
+    const label = ['Mortar curing · VII', 'Wind gusts · VIII', 'Striking · IX'][i];
+    const bound = level.rules[key];
+    chip.textContent = bound ? label : `? ${label}`;
+    chip.classList.toggle('sealed', !bound);
+  });
+}
+function refreshCards() {
+  const wrap = $('arch-cards');
+  wrap.innerHTML = '';
+  LEVELS.forEach((lv) => {
+    const locked = lv.n > progress.unlocked;
+    const btn = document.createElement('button');
+    btn.className = 'arch-card' + (locked ? ' locked' : '');
+    const rank = progress.ranks[lv.n];
+    btn.innerHTML = `<span class="roman">${ROMAN[lv.n - 1]}</span>` +
+      (rank ? `<span class="stamp">${rank}</span>` : '') +
+      `<span class="name">${locked ? 'Unbuilt span' : lv.name}</span>` +
+      `<span class="meta">${locked ? 'holds when the last arch does'
+        : `${lv.slots} voussoirs · par ${lv.par}`}</span>`;
+    btn.addEventListener('click', () => {
+      if (locked) { sfx.deny(); return; }
+      startLevel(lv.n);
+    });
+    btn.addEventListener('mouseenter', () => sfx.hover());
+    wrap.appendChild(btn);
+  });
+}
+
+function selectStone(i) {
+  if (screen !== 'play') return;
+  if (state.used[i]) { denyReadout('That stone is already in the ring.'); return; }
+  selected = selected === i ? null : i;
+  sfx.select();
+  refreshTray(); refreshGhosts();
+}
+function denyReadout(text) {
+  state.readout = text;
+  $('readout').textContent = text;
+  sfx.deny();
+  trauma = Math.min(1, trauma + 0.08);
+}
+
+function doAction(action) {
+  if (screen !== 'play') return null;
+  const slotBefore = action.type === 'place' ? action.slot : -1;
+  const result = applyAction(level, state, action);
+  if (!result.ok) { denyReadout(result.readout); return result; }
+  if (action.type === 'place') {
+    selected = null;
+    refreshArch(slotBefore);
+    const at = slotPos(level, slotBefore);
+    if (result.event === 'keystone' || result.event === 'holds') {
+      sfx.keystone(); puff(at, 44, 1.6);
+      trauma = Math.min(1, trauma + (settings.shake ? 0.12 : 0.42));
+      floater('KEYSTONE', at.clone().setY(at.y + 1.1), 26);
+    } else if (result.event === 'kink' || result.event === 'crack') {
+      sfx.kink(); puff(at, 18, 0.8);
+      trauma = Math.min(1, trauma + 0.2);
+      floater(result.event === 'kink' ? 'KINK' : 'CRACK', at.clone().setY(at.y + 1), 20);
+    } else {
+      sfx.place(); puff(at, 24, 1);
+      trauma = Math.min(1, trauma + (settings.shake ? 0.03 : 0.14));
+    }
+  } else {
+    refreshArch();
+  }
+  refreshTray(); refreshHud();
+  if (state.status === 'holds') onHold();
+  else if (state.status === 'fallen') onFall();
+  return result;
+}
+function placeSide(side) {
+  if (screen !== 'play') return;
+  if (selected === null) { denyReadout('Choose a stone from the yard first.'); return; }
+  const slot = nextSlot(level, state, side);
+  if (slot < 0) { denyReadout(`The ${side === 'left' ? 'west' : 'east'} side is complete.`); return; }
+  doAction({ type: 'place', stone: selected, slot });
+}
+
+function onHold() {
+  sfx.holds();
+  banner('The arch holds');
+  for (const slot of [0, keystoneIndex(level), level.slots - 1]) {
+    puff(slotPos(level, slot, 0.7), 30, 1.4);
+  }
+  const prev = progress.ranks[level.n];
+  const order = { S: 3, A: 2, B: 1 };
+  if (!prev || order[state.rank] > order[prev]) progress.ranks[level.n] = state.rank;
+  progress.unlocked = Math.max(progress.unlocked,
+    Math.min(LEVELS.length, level.n + 1));
+  store.set('masons-arch-progress', progress);
+  const pic = stressOf(level, state);
+  $('win-stamp').textContent = state.rank;
+  $('win-title').textContent = `${level.name} holds`;
+  $('win-line').textContent =
+    `Set in ${state.placements} placements (par ${level.par}) with ` +
+    `${pic.margin.toFixed(1)} stress margin to spare. The centering ` +
+    `can come down — the ring carries itself.`;
+  $('next-btn').textContent = level.n < LEVELS.length ? 'Next arch' : 'Back to the tablets';
+  setTimeout(() => { if (screen === 'play') { screen = 'win'; show('win'); } }, 1150);
+}
+function onFall() {
+  sfx.fall();
+  banner('The ring is down');
+  trauma = Math.min(1, trauma + (settings.shake ? 0.2 : 0.7));
+  falling = [...stoneMeshes.values()].map((mesh, i) => ({
+    mesh, vy: -0.4 - i * 0.12, spin: (Math.random() - 0.5) * 1.6,
+    vx: (Math.random() - 0.5) * 0.8,
+  }));
+  $('lost-title').textContent = 'The ring is down';
+  $('lost-line').textContent = state.readout;
+  setTimeout(() => { if (screen === 'play') { screen = 'lost'; show('lost'); } }, 1400);
+}
+
+function startLevel(n) {
+  level = LEVELS[n - 1];
+  state = createState(level);
+  selected = null;
+  falling = [];
+  builtForMenu = false;
+  screen = 'play';
+  scene.fog.color.set(level.fog);
+  sun.color.set(level.sun);
+  sun.position.set(level.sunAt[0], level.sunAt[1] + 6, 9);
+  buildScaffold(level);
+  refreshArch();
+  refreshTray(); refreshHud();
+  hide('menu'); hide('win'); hide('lost'); hide('pause');
+  hide('how'); hide('settings');
+  show('hud');
+}
+function toMenu() {
+  screen = 'menu';
+  hide('hud'); hide('win'); hide('lost'); hide('pause');
+  hide('how'); hide('settings');
+  show('menu');
+  refreshCards();
+  // Menu backdrop: the first arch standing complete over the gorge.
+  level = LEVELS[0];
+  state = createState(level);
+  const demoLine = [4, 3, 0, 2, 5, 6, 1];
+  demoLine.forEach((stone, slot) => {
+    state.placed[slot] = stone; state.used[stone] = true;
+    state.placedTurn[slot] = -9;
+  });
+  state.left = state.right = 4;
+  state.status = 'holds';
+  builtForMenu = true;
+  buildScaffold(level);
+  refreshArch();
+}
+
+// ---------- input ----------
+const raycaster = new THREE.Raycaster();
+canvas.addEventListener('pointerdown', (ev) => {
+  if (screen !== 'play') return;
+  const ndc = new THREE.Vector2(
+    (ev.clientX / innerWidth) * 2 - 1, -(ev.clientY / innerHeight) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  const hits = raycaster.intersectObjects(ghostMeshes, false);
+  if (hits.length) {
+    if (selected === null) { denyReadout('Choose a stone from the yard first.'); return; }
+    doAction({ type: 'place', stone: selected, slot: hits[0].object.userData.slot });
+  }
+});
+addEventListener('keydown', (ev) => {
+  const k = ev.key.toLowerCase();
+  if (k >= '1' && k <= '9') { selectStone(Number(k) - 1); return; }
+  if (k === '0') { selectStone(9); return; }
+  if (screen === 'play') {
+    if (k === 'a' || k === 'arrowleft') placeSide('left');
+    else if (k === 'd' || k === 'arrowright') placeSide('right');
+    else if (k === '.') doAction({ type: 'wait' });
+    else if (k === 'x') doAction({ type: 'strike', side: 'left' });
+    else if (k === 'r') startLevel(level.n);
+    else if (k === 'p') { screen = 'pause'; show('pause'); }
+    else if (k === 'm') toggleMute();
+    else if (k === 'escape') toMenu();
+  } else if (screen === 'pause' && (k === 'p' || k === 'escape')) {
+    screen = 'play'; hide('pause');
+  } else if (k === 'm') toggleMute();
+});
+function toggleMute() {
+  settings.sound = !settings.sound;
+  $('set-sound').checked = settings.sound;
+  store.set('masons-arch-settings', settings);
+  $('mute-btn').textContent = settings.sound ? 'Snd' : 'Mut';
+}
+$('play-btn').addEventListener('click', () => {
+  const next = LEVELS.find((lv) => !progress.ranks[lv.n]) || LEVELS[0];
+  startLevel(Math.min(next.n, progress.unlocked));
+});
+$('west-btn').addEventListener('click', () => placeSide('left'));
+$('east-btn').addEventListener('click', () => placeSide('right'));
+$('wait-btn').addEventListener('click', () => doAction({ type: 'wait' }));
+$('strike-btn').addEventListener('click', () => doAction({ type: 'strike', side: 'left' }));
+$('restart-btn').addEventListener('click', () => startLevel(level.n));
+$('pause-btn').addEventListener('click', () => { screen = 'pause'; show('pause'); });
+$('mute-btn').addEventListener('click', toggleMute);
+$('menu-btn').addEventListener('click', toMenu);
+$('resume-btn').addEventListener('click', () => { screen = 'play'; hide('pause'); });
+$('pause-menu-btn').addEventListener('click', toMenu);
+$('win-menu-btn').addEventListener('click', toMenu);
+$('lost-menu-btn').addEventListener('click', toMenu);
+$('retry-btn').addEventListener('click', () => startLevel(level.n));
+$('next-btn').addEventListener('click', () => {
+  if (level.n < LEVELS.length) startLevel(level.n + 1); else toMenu();
+});
+$('how-btn').addEventListener('click', () => show('how'));
+$('settings-btn').addEventListener('click', () => show('settings'));
+document.querySelectorAll('.close-btn').forEach((btn) =>
+  btn.addEventListener('click', () => hide(btn.dataset.close)));
+for (const [id, key, parse] of [
+  ['set-sound', 'sound', (el) => el.checked],
+  ['set-volume', 'volume', (el) => Number(el.value)],
+  ['set-shake', 'shake', (el) => el.checked],
+  ['set-flash', 'flash', (el) => el.checked],
+]) {
+  const el = $(id);
+  if (el.type === 'checkbox') el.checked = settings[key]; else el.value = settings[key];
+  el.addEventListener('input', () => {
+    settings[key] = parse(el);
+    store.set('masons-arch-settings', settings);
+    if (key === 'sound') $('mute-btn').textContent = settings.sound ? 'Snd' : 'Mut';
+  });
+}
+if (!settings.sound) $('mute-btn').textContent = 'Mut';
+
+// ---------- loop ----------
+function resize() {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+canvas.addEventListener('webglcontextlost', (ev) => {
+  ev.preventDefault();
+  if (screen === 'play') { screen = 'pause'; show('pause'); }
+});
+canvas.addEventListener('webglcontextrestored', () => resize());
+
+const clock = new THREE.Clock();
+let elapsed = 0;
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  elapsed += dt;
+  riverTex.offset.x = (elapsed * 0.018) % 1;
+  riverTex.offset.y = Math.sin(elapsed * 0.4) * 0.01;
+  // Pennants flutter; a held arch celebrates harder.
+  const flutter = state.status === 'holds' && !builtForMenu ? 0.5 : 0.16;
+  pennants.forEach((flag, i) => {
+    flag.rotation.y = Math.sin(elapsed * 3.1 + i * 2.2) * flutter;
+    flag.rotation.z = Math.sin(elapsed * 4.3 + i) * flutter * 0.35;
+  });
+  // Ghost pulse.
+  MAT.ghost.opacity = settings.flash ? 0.42
+    : 0.26 + Math.sin(elapsed * 3.4) * 0.1;
+  // Stone settle ease-out.
+  if (settleAnim) {
+    settleAnim.t += dt / 0.34;
+    const t = Math.min(1, settleAnim.t);
+    const ease = 1 - (1 - t) ** 3;
+    settleAnim.mesh.position.lerpVectors(settleAnim.from, settleAnim.to, ease);
+    if (t >= 1) settleAnim = null;
+  }
+  // Falling ring.
+  for (const f of falling) {
+    f.vy -= 5.5 * dt;
+    f.mesh.position.y += f.vy * dt;
+    f.mesh.position.x += f.vx * dt;
+    f.mesh.rotation.z += f.spin * dt;
+    if (f.mesh.position.y < -6.4 && Math.random() < 0.1) {
+      puff(f.mesh.position.clone().setY(-6.5), 8, 0.7);
+    }
+  }
+  // Dust.
+  for (let j = 0; j < DUST_N; j++) {
+    if (dustLife[j] <= 0) { dustPos[j * 3 + 1] = -50; continue; }
+    dustLife[j] -= dt;
+    dustPos[j * 3] += dustVel[j * 3] * dt;
+    dustPos[j * 3 + 1] += dustVel[j * 3 + 1] * dt;
+    dustPos[j * 3 + 2] += dustVel[j * 3 + 2] * dt;
+    dustVel[j * 3 + 1] -= 0.55 * dt;
+  }
+  dustGeo.attributes.position.needsUpdate = true;
+  // Camera: gentle menu sway + trauma shake on an offset.
+  trauma = Math.max(0, trauma - dt * 1.7);
+  const shake = settings.shake ? 0 : trauma * trauma * 0.32;
+  const sway = screen === 'menu' ? Math.sin(elapsed * 0.22) * 0.85 : 0;
+  camera.position.set(
+    CAM_HOME.x + sway + (Math.random() - 0.5) * shake,
+    CAM_HOME.y + Math.sin(elapsed * 0.16) * 0.14 + (Math.random() - 0.5) * shake,
+    CAM_HOME.z);
+  camera.lookAt(0, 0.9, 0);
+  renderer.render(scene, camera);
+}
+
+// ---------- boot + test hook ----------
+const startParam = Number(params.get('level'));
+if (startParam >= 1 && startParam <= LEVELS.length) {
+  progress.unlocked = Math.max(progress.unlocked, startParam);
+  startLevel(startParam);
+} else {
+  toMenu();
+}
+animate();
+
+window.__masons = {
+  version: VERSION,
+  state: () => ({
+    version: VERSION,
+    screen,
+    level: level.n,
+    status: state.status,
+    placements: state.placements,
+    turn: state.turn,
+    rank: state.rank,
+    selected,
+    readout: state.readout,
+    margin: Number(stressOf(level, state).margin.toFixed(2)),
+    sealedChips: document.querySelectorAll('#rule-chips .chip.sealed').length,
+    trayCards: document.querySelectorAll('.stone-card').length,
+  }),
+  select: (i) => selectStone(i),
+  placeSide: (side) => placeSide(side),
+  place: (stone, slot) => doAction({ type: 'place', stone, slot }),
+  startLevel: (n) => startLevel(n),
+};

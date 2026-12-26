@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Mason's Arch</title>
+<meta name="description" content="A 3D stone-arch building puzzle. Set voussoir stones from both abutments toward the keystone — a smooth curve and heavy stones low, or the ring falls into the gorge.">
+<link rel="icon" href="favicon.svg">
+<link rel="stylesheet" href="style.css?v=0.1.0">
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="floaters" aria-hidden="true"></div>
+
+<div id="hud" class="hidden">
+  <section id="tablet" aria-label="Arch tablet">
+    <div class="tablet-head">
+      <h1 id="arch-name">The First Span</h1>
+      <div id="stress-box" aria-label="Stress margin">
+        <span id="stress-count">—</span>
+        <span id="stress-sub">margin · par 7</span>
+      </div>
+    </div>
+    <p id="arch-sub">Dawn over the quarry gorge · Arch I</p>
+    <div id="stress-bar" aria-hidden="true"><div id="stress-fill"></div></div>
+    <p id="hint"></p>
+    <div id="rule-chips">
+      <span class="chip sealed">? Mortar curing · VII</span>
+      <span class="chip sealed">? Wind gusts · VIII</span>
+      <span class="chip sealed">? Striking · IX</span>
+    </div>
+    <p id="readout" role="status">The centering stands ready. Choose a stone.</p>
+  </section>
+
+  <div id="banner" class="hidden" role="status"></div>
+
+  <div id="tray-wrap">
+    <div id="tray-label">Mason's yard — tap a stone, then a glowing slot
+      <span id="tray-keys">keys 1–9 · A west · D east</span></div>
+    <div id="tray" role="listbox" aria-label="Yard stones"></div>
+  </div>
+
+  <nav id="controls" aria-label="Mason's tools">
+    <button id="west-btn" class="tool-btn"><span>Set west</span><kbd>A</kbd></button>
+    <button id="east-btn" class="tool-btn"><span>Set east</span><kbd>D</kbd></button>
+    <button id="wait-btn" class="tool-btn"><span>Wait</span><kbd>.</kbd></button>
+    <button id="strike-btn" class="tool-btn sealed-btn" title="Striking is sealed until Arch IX"><span>Strike</span><kbd>X</kbd></button>
+    <button id="restart-btn" class="round-btn" title="Reset the arch (R)" aria-label="Reset arch">R</button>
+    <button id="pause-btn" class="round-btn" title="Pause (P)" aria-label="Pause">II</button>
+    <button id="mute-btn" class="round-btn" title="Sound (M)" aria-label="Sound">Snd</button>
+    <button id="menu-btn" class="round-btn" title="Arch tablets (Esc)" aria-label="Menu">≡</button>
+  </nav>
+</div>
+
+<div id="menu" class="overlay">
+  <section class="board">
+    <div class="board-rule"><span class="arch-mark" aria-hidden="true"></span></div>
+    <h1 class="title">The Mason's Arch</h1>
+    <p class="tagline">Set the voussoirs from both abutments toward the
+    keystone. A smooth curve is a strong arch, heavy stones belong
+    low — kink the ring or crown it heavy and the gorge takes it.</p>
+    <button id="play-btn" class="set-btn big"><span>Take up the mallet</span></button>
+    <div id="arch-cards"></div>
+    <div id="menu-chips">
+      <span class="chip sealed">? Mortar curing · VII</span>
+      <span class="chip sealed">? Wind gusts · VIII</span>
+      <span class="chip sealed">? Striking · IX</span>
+    </div>
+    <div class="board-foot">
+      <button id="how-btn" class="ghost-btn">How to build</button>
+      <button id="settings-btn" class="ghost-btn">Settings</button>
+    </div>
+  </section>
+</div>
+
+<div id="how" class="overlay hidden">
+  <section class="board small">
+    <h2>How to build</h2>
+    <p>One verb: <strong>place</strong>. Tap a stone in the yard tray
+    (or press <strong>1–9</strong>), then tap a glowing slot — the
+    next open slot from either abutment, or press <strong>A</strong>
+    / <strong>D</strong> to set it west or east. The
+    <strong>keystone</strong> slot opens only when both sides meet it.</p>
+    <p>Every stone carries a <strong>wedge angle</strong> and a
+    <strong>weight</strong>. Neighbouring angles must differ by no
+    more than the arch's tolerance or the curve kinks and cracks;
+    weight at the crown overloads the thrust line, so heavy stones
+    sit low by the abutments. The tablet shows the live stress
+    margin — never the solution. Every refusal is named and free,
+    and <strong>R</strong> resets the arch instantly. Rank is a
+    mason's-mark stamp graded on stress margin against par.</p>
+    <p><strong>.</strong> waits a turn, <strong>P</strong> pauses,
+    <strong>M</strong> mutes. Deeper arches will unseal three more
+    rules: <strong>mortar curing</strong> (from VII — heavy stones
+    crack fresh joints), <strong>wind gusts</strong> (from VIII —
+    tall unfinished sides catch the wind; props brace them) and
+    <strong>striking</strong> (from IX — <strong>X</strong> strikes
+    the last stone back out, shaking fresh mortar).</p>
+    <button class="set-btn close-btn" data-close="how"><span>Back to the gorge</span></button>
+  </section>
+</div>
+
+<div id="settings" class="overlay hidden">
+  <section class="board small">
+    <h2>Settings</h2>
+    <label class="setting">Sound <input type="checkbox" id="set-sound" checked></label>
+    <label class="setting">Volume <input type="range" id="set-volume" min="0" max="100" value="80"></label>
+    <label class="setting">Reduce shake <input type="checkbox" id="set-shake"></label>
+    <label class="setting">Reduce flashing <input type="checkbox" id="set-flash"></label>
+    <button class="set-btn close-btn" data-close="settings"><span>Back to the gorge</span></button>
+  </section>
+</div>
+
+<div id="pause" class="overlay hidden">
+  <section class="board small">
+    <h2>The yard holds its breath</h2>
+    <p>Paused. The centering waits for your hand.</p>
+    <button id="resume-btn" class="set-btn"><span>Keep building</span></button>
+    <button id="pause-menu-btn" class="ghost-btn">Arch tablets</button>
+  </section>
+</div>
+
+<div id="win" class="overlay hidden">
+  <section class="board small">
+    <div id="win-stamp">S</div>
+    <h2 id="win-title">The arch holds</h2>
+    <p id="win-line"></p>
+    <button id="next-btn" class="set-btn"><span>Next arch</span></button>
+    <button id="win-menu-btn" class="ghost-btn">Arch tablets</button>
+  </section>
+</div>
+
+<div id="lost" class="overlay hidden">
+  <section class="board small">
+    <h2 id="lost-title">The ring is down</h2>
+    <p id="lost-line"></p>
+    <button id="retry-btn" class="set-btn"><span>Build it again</span></button>
+    <button id="lost-menu-btn" class="ghost-btn">Arch tablets</button>
+  </section>
+</div>
+
+<script type="module" src="game.js?v=0.1.0"></script>
+</body>
+</html>

@@ -1,0 +1,85 @@
+# The Mason's Arch
+
+A 3D stone-arch building puzzle. Set limestone voussoirs from both
+abutments toward the keystone over a dawn quarry gorge — a smooth
+curve is a strong arch, heavy stones belong low, and a kinked ring
+or a heavy crown goes into the river.
+
+**Play:** https://namdev-muse.github.io/masons-arch/
+
+![The Mason's Arch menu over the gorge](docs/screenshots/menu-1280x720.png)
+
+## How to build
+
+One verb: **place**. Tap a stone in the mason's yard tray (or press
+**1–9**), then tap a glowing slot — the next open slot from either
+abutment — or press **A** / **D** to set it west or east. The
+keystone slot opens only when both sides meet it.
+
+Every stone carries a **wedge angle** and a **weight**:
+
+- Neighbouring wedge angles must differ by no more than the arch's
+  tolerance, or the curve kinks, stress concentrates, and the ring
+  cracks when the keystone lands.
+- Weight loads the thrust line most at the crown and least at the
+  abutments, so heavy stones sit low and the crown stone stays
+  light. The stone tablet shows the live stress margin — the state
+  of the ring, never the solution.
+- Every refusal is named and free (keystone too early, a slot that
+  is not next from either side, a stone already in the ring), and
+  **R** resets the arch instantly. **.** waits, **P** pauses,
+  **M** mutes.
+
+Rank is a mason's-mark stamp graded deterministically on stress
+margin against solver par: **S** holds with at least 18% margin
+and no stones struck back out, **A** at least 7%, **B** holds at
+all.
+
+## The arches (v0.1.0)
+
+| Arch | Name | Voussoirs | Par | Lesson |
+| --- | --- | --- | --- | --- |
+| I | The First Span | 7 | 7 | Place from both ends; grade the angles smooth to the keystone |
+| II | The Kinked Curve | 9 | 9 | The yard looks sorted and is not — sort by angle in your head |
+| III | The Heavy Keystone | 9 (10 stones) | 9 | The heaviest crown stone is a trap; leave it in the yard |
+
+Nine more arches are planned across the sprint (IV–VI, then the
+depth rules taught one at a time, then combined).
+
+## Depth systems (sealed, coming)
+
+Defined and unit-tested in the sim, shown as "?" chips until their
+teaching arch unseals them:
+
+- **Mortar curing** (VII) — fresh joints are weak for a few
+  placements; setting a heavy stone against one cracks it.
+  Waiting lets the mortar cure.
+- **Wind gusts** (VIII) — scheduled gusts lean on the ring; a tall
+  unfinished side catches more wind, and centering props (limited)
+  brace a side.
+- **Striking** (IX) — **X** strikes the last stone back out of a
+  side at a cost, the escape when the curve kinks wrong — but the
+  blow shakes fresh mortar.
+
+Wind punishes one-sided building, curing punishes haste, striking
+fixes kinks but shakes joints.
+
+## Tech
+
+Three.js 0.160.0 via CDN import map, no build step, static files
+on GitHub Pages. The simulation (`physics.js`) is pure and
+deterministic — placement legality, thrust, kink stress, denials
+and ranks — and a solver in `tests/bot.js` certifies every arch
+solvable at par while greedy and random bots fail. Web Audio synth
+SFX, ACES tone mapping, soft shadows, procedural limestone/timber/
+river textures, chiseled stone-tablet UI authored for this game.
+
+```sh
+npm test              # smoke + bot solver gates + tail check
+npm run render-check  # headless browser playthrough + size sweep
+npm run serve         # local play on :8992
+```
+
+## License
+
+MIT
