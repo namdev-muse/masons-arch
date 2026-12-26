@@ -1,4 +1,4 @@
-// The Mason's Arch v0.2.0 — solver certification + bot gates.
+// The Mason's Arch v0.3.0 — solver certification + bot gates.
 // The solver searches placement sequences (memoised on built
 // counts + used-stone mask) and certifies each arch solvable at
 // par with a best stress margin; a second pass counts distinct

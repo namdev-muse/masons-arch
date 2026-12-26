@@ -1,5 +1,6 @@
-// The Mason's Arch v0.2.0 — headless render check: stone-tablet
-// menu over the live gorge, keyboard playthrough of Arch I at par,
+// The Mason's Arch v0.3.0 — headless render check: stone-tablet
+// menu over the live gorge, keyboard playthroughs of Arch I, VI
+// and XII at par,
 // named denials, pause/settings wiring, deep links, lost state,
 // size sweep (1280x720 / 2560x1080 / 1080x2340) with screenshots
 // for the eye.
@@ -27,10 +28,10 @@ const press = async (k, ms = 210) => {
 try {
   await game.goto('?unlock=1');
   let s = await state();
-  check('hook reports version 0.2.0', s.version === '0.2.0', s.version);
+  check('hook reports version 0.3.0', s.version === '0.3.0', s.version);
   check('menu first', s.screen === 'menu', s.screen);
   check('menu title visible', await page.locator('.title').isVisible());
-  check('six arch cards at M2', await page.locator('.arch-card').count() === 6);
+  check('twelve arch cards at M3', await page.locator('.arch-card').count() === 12);
   check('sealed rule chips on menu',
     await page.locator('#menu-chips .chip.sealed').count() === 3);
   await page.waitForTimeout(700);
@@ -125,6 +126,34 @@ try {
     JSON.stringify(s));
   await page.waitForTimeout(1400);
   await shotCheck(game, path.join(SHOTS, 'arch6-win-1280x720.png'));
+
+  // Deep link to Arch VIII (middle arch): thirteen-stone tray.
+  await game.goto('?level=8');
+  s = await state();
+  check('deep link starts arch VIII', s.screen === 'play' && s.level === 8,
+    JSON.stringify(s));
+  check('arch VIII tray shows 13 stones', s.trayCards === 13, String(s.trayCards));
+  await shotCheck(game, path.join(SHOTS, 'arch8-1280x720.png'));
+
+  // Deep link to Arch XII: thirteen slots, thirteen stones, no
+  // spares. Alternating solver line at par 13 holds rank S.
+  await game.goto('?level=12');
+  s = await state();
+  check('deep link starts arch XII', s.screen === 'play' && s.level === 12,
+    JSON.stringify(s));
+  check('arch XII tray shows 13 stones', s.trayCards === 13, String(s.trayCards));
+  await shotCheck(game, path.join(SHOTS, 'arch12-1280x720.png'));
+  for (const k of ['2', 'a', '7', 'd', '3', 'a', '6', 'd', '0', 'a', 'q', 'd']) await press(k);
+  s = await state();
+  check('arch XII six stones set mid-line', s.placements === 6, JSON.stringify(s));
+  await shotCheck(game, path.join(SHOTS, 'arch12-mid-1280x720.png'));
+  for (const k of ['4', 'a', '9', 'd', '5', 'a', 'w', 'd', '8', 'a', 'e', 'd', '1', 'a']) await press(k);
+  s = await state();
+  check('arch XII holds at par 13, rank S',
+    s.status === 'holds' && s.placements === 13 && s.rank === 'S',
+    JSON.stringify(s));
+  await page.waitForTimeout(1400);
+  await shotCheck(game, path.join(SHOTS, 'arch12-win-1280x720.png'));
 
   // Lost state: tray-order line kinks Arch I and the ring falls.
   await game.goto('?level=1');

@@ -1,5 +1,5 @@
-// The Mason's Arch v0.2.0 — capture the README/doc screenshot set
-// from the local build (menu, arches I-VI, mid-build, win, lost).
+// The Mason's Arch v0.3.0 — capture the README/doc screenshot set
+// from the local build (menu, arches I-XII, mid-build, win, lost).
 import path from 'node:path';
 import { launchGame, GAME_DIR } from './browser-harness.js';
 
@@ -43,6 +43,17 @@ try {
   for (const k of ['7', 'd', '0', 'd', 'e', 'd', '6', 'd', '3', 'd', 'q', 'a']) await press(k);
   await page.waitForTimeout(1500);
   await game.shot(path.join(SHOTS, 'arch6-win-1280x720.png'));
+  await game.goto('?level=8');
+  await page.waitForTimeout(600);
+  await game.shot(path.join(SHOTS, 'arch8-1280x720.png'));
+  await game.goto('?level=12');
+  await page.waitForTimeout(600);
+  await game.shot(path.join(SHOTS, 'arch12-1280x720.png'));
+  for (const k of ['2', 'a', '7', 'd', '3', 'a', '6', 'd', '0', 'a', 'q', 'd']) await press(k);
+  await game.shot(path.join(SHOTS, 'arch12-mid-1280x720.png'));
+  for (const k of ['4', 'a', '9', 'd', '5', 'a', 'w', 'd', '8', 'a', 'e', 'd', '1', 'a']) await press(k);
+  await page.waitForTimeout(1500);
+  await game.shot(path.join(SHOTS, 'arch12-win-1280x720.png'));
   await game.goto('?level=1');
   for (const k of ['1', 'a', '2', 'a', '3', 'a', '4', 'd',
     '5', 'd', '6', 'd', '7', 'a']) await press(k, 160);

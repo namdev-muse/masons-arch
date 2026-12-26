@@ -1,7 +1,7 @@
-// The Mason's Arch v0.2.0 — smoke tests for the pure sim:
+// The Mason's Arch v0.3.0 — smoke tests for the pure sim:
 // placement legality, named free denials, thrust/kink verdicts,
 // ranks, and the three depth systems bound behind rules flags
-// (sealed in the shipped M1 arches, exercised here on clones).
+// (sealed in the shipped M3 arches, exercised here on clones).
 import {
   VERSION, LEVELS, createState, applyAction, legalSlots,
   nextSlot, stressOf, slotLoad, keystoneIndex,
@@ -20,16 +20,18 @@ function play(level, seq) {
   return { st, results };
 }
 
-check('version 0.2.0', VERSION === '0.2.0', VERSION);
-check('six arches at M2', LEVELS.length === 6);
+check('version 0.3.0', VERSION === '0.3.0', VERSION);
+check('twelve arches at M3', LEVELS.length === 12);
 check('arch names', LEVELS.map((l) => l.name).join('|') ===
   'The First Span|The Kinked Curve|The Heavy Keystone|' +
-  "The Long Span|The Leaning Abutment|The Quarrymaster's Arch");
+  "The Long Span|The Leaning Abutment|The Quarrymaster's Arch|" +
+  'The Curing Yard|The Pennant Arch|The Second Setting|' +
+  "The Green Joint|The Crosswind Shoulder|The Master Mason's Arch");
 for (const l of LEVELS) {
   check(`arch ${l.n} odd slots, keystone centred`,
     l.slots % 2 === 1 && keystoneIndex(l) === (l.slots - 1) / 2);
   check(`arch ${l.n} par = slot count`, l.par === l.slots);
-  check(`arch ${l.n} depth systems sealed at M2`,
+  check(`arch ${l.n} depth systems sealed at M3`,
     !l.rules.mortar && !l.rules.wind && !l.rules.striking);
   check(`arch ${l.n} carries cure/gust/prop data`,
     l.cureTurns > 0 && l.gusts.length > 0 && l.props > 0);
@@ -74,7 +76,7 @@ check('crown loads thrust more than abutment',
   check('wait passes a turn', r.ok && st.turn === 2 && st.waits === 1);
 }
 
-// Solver lines hold at S on all six arches.
+// Solver lines hold at S on all twelve arches (alternating sides).
 const LINES = [
   [[4, 0], [3, 1], [0, 2], [1, 6], [6, 5], [5, 4], [2, 3]],
   [[0, 0], [8, 1], [6, 2], [2, 3], [5, 8], [1, 7], [3, 6], [7, 5], [4, 4]],
@@ -84,6 +86,16 @@ const LINES = [
   [[9, 0], [7, 1], [1, 2], [4, 3], [5, 8], [3, 7], [6, 6], [8, 5], [2, 4]],
   [[4, 0], [8, 1], [0, 2], [11, 3], [7, 4], [6, 10], [9, 9], [12, 8],
     [5, 7], [2, 6], [10, 5]],
+  [[1, 0], [7, 8], [6, 1], [9, 7], [3, 2], [4, 6], [8, 3], [10, 5], [0, 4]],
+  [[1, 0], [10, 10], [4, 1], [5, 9], [8, 2], [9, 8], [0, 3], [12, 7],
+    [3, 4], [7, 6], [11, 5]],
+  [[1, 0], [7, 8], [4, 1], [6, 7], [9, 2], [8, 6], [0, 3], [3, 5], [10, 4]],
+  [[1, 0], [11, 10], [8, 1], [7, 9], [6, 2], [4, 8], [10, 3], [9, 7],
+    [0, 4], [3, 6], [12, 5]],
+  [[1, 0], [2, 10], [6, 1], [9, 9], [10, 2], [5, 8], [3, 3], [11, 7],
+    [12, 4], [0, 6], [7, 5]],
+  [[1, 0], [6, 12], [2, 1], [5, 11], [9, 2], [10, 10], [3, 3], [8, 9],
+    [4, 4], [11, 8], [7, 5], [12, 7], [0, 6]],
 ];
 LEVELS.forEach((l, i) => {
   const { st, results } = play(l, LINES[i]);
@@ -101,6 +113,34 @@ check('arch IV flat heavy spare stays in the yard',
   play(LEVELS[3], LINES[3]).st.used[3] === false);
 check('arch VI crown trap stays in the yard',
   play(LEVELS[5], LINES[5]).st.used[3] === false);
+check('arch VII heavy traps stay in the yard',
+  play(LEVELS[6], LINES[6]).st.used[2] === false &&
+  play(LEVELS[6], LINES[6]).st.used[5] === false);
+check('arch XII uses every stone in the yard',
+  play(LEVELS[11], LINES[11]).st.used.every(Boolean));
+
+// Par lines already respect the sealed depth systems: VII under
+// mortar alone, VIII under wind alone, IX under striking alone,
+// X-XII under all three — alternating sides cures clean, rides
+// the gusts, and holds at S with no cracked joints. M4 unseals
+// the rules; it must not have to re-cut the arches to do it.
+{
+  const ruleSets = [
+    { mortar: true, wind: false, striking: false },
+    { mortar: false, wind: true, striking: false },
+    { mortar: false, wind: false, striking: true },
+    { mortar: true, wind: true, striking: true },
+    { mortar: true, wind: true, striking: true },
+    { mortar: true, wind: true, striking: true },
+  ];
+  ruleSets.forEach((rules, i) => {
+    const l = clone(LEVELS[6 + i], rules);
+    const { st } = play(l, LINES[6 + i]);
+    check(`arch ${l.n} par line holds S under its unsealed rules`,
+      st.status === 'holds' && st.rank === 'S' && st.cracks === 0,
+      `${st.status} ${st.rank} cracks ${st.cracks}`);
+  });
+}
 
 // Springers (IV-VI): a flat end stone is warned by name at once
 // and spreads the ring at completion.
