@@ -1,4 +1,4 @@
-// The Mason's Arch v0.4.0 — capture the README/doc screenshot set
+// The Mason's Arch v0.5.0 — capture the README/doc screenshot set
 // from the local build (menu, arches I-XII, mid-build, win, lost).
 import path from 'node:path';
 import { launchGame, GAME_DIR } from './browser-harness.js';
@@ -20,8 +20,17 @@ try {
   await game.shot(path.join(SHOTS, 'arch1-1280x720.png'));
   for (const k of ['5', 'a', '4', 'a', '1', 'a', '2', 'd']) await press(k);
   await game.shot(path.join(SHOTS, 'arch1-mid-1280x720.png'));
-  for (const k of ['7', 'd', '6', 'd', '3', 'a']) await press(k);
-  await page.waitForTimeout(1500);
+  for (const k of ['7', 'd', '6', 'd']) await press(k);
+  // Motion sequence: keystone anticipation -> impact -> hold.
+  await press('3', 120);
+  await page.keyboard.press('a');
+  await page.waitForTimeout(90);
+  await game.shot(path.join(SHOTS, 'keystone-seq-1-1280x720.png'));
+  await page.waitForTimeout(220);
+  await game.shot(path.join(SHOTS, 'keystone-seq-2-1280x720.png'));
+  await page.waitForTimeout(500);
+  await game.shot(path.join(SHOTS, 'keystone-seq-3-1280x720.png'));
+  await page.waitForTimeout(900);
   await game.shot(path.join(SHOTS, 'win-1280x720.png'));
   await page.locator('#next-btn').click();
   await page.waitForTimeout(600);

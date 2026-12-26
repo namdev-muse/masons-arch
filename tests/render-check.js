@@ -1,4 +1,4 @@
-// The Mason's Arch v0.4.0 — headless render check: stone-tablet
+// The Mason's Arch v0.5.0 — headless render check: stone-tablet
 // menu over the live gorge, keyboard playthroughs of Arch I, VI
 // and XII at par,
 // named denials, pause/settings wiring, deep links, lost state,
@@ -28,7 +28,7 @@ const press = async (k, ms = 210) => {
 try {
   await game.goto('?unlock=1');
   let s = await state();
-  check('hook reports version 0.4.0', s.version === '0.4.0', s.version);
+  check('hook reports version 0.5.0', s.version === '0.5.0', s.version);
   check('menu first', s.screen === 'menu', s.screen);
   check('menu title visible', await page.locator('.title').isVisible());
   check('twelve arch cards', await page.locator('.arch-card').count() === 12);
@@ -44,6 +44,7 @@ try {
   s = await state();
   check('arch I starts in play', s.screen === 'play' && s.level === 1, JSON.stringify(s));
   check('sealed chips in HUD', s.sealedChips === 3, String(s.sealedChips));
+  check('two ghost slots marked (west + east)', s.ghostCount === 2, String(s.ghostCount));
   check('tray shows 7 stones', s.trayCards === 7, String(s.trayCards));
   await press('d');
   s = await state();
@@ -143,7 +144,18 @@ try {
   s = await state();
   check('arch VII mortar chip live, others sealed',
     s.liveChips === 1 && s.sealedChips === 2, JSON.stringify(s));
-  for (const k of ['2', 'a', '7', 'a']) await press(k);
+  // Context-aware heavy warning: safe before any joint is fresh,
+  // named risk once the west joint is curing.
+  await press('7');
+  s = await state();
+  check('arch VII heavy stone reads safe with no fresh joint',
+    /cured\. Safe to set/.test(s.readout), s.readout);
+  await press('7');
+  for (const k of ['2', 'a', '7']) await press(k);
+  s = await state();
+  check('arch VII heavy stone warns against the fresh joint',
+    /fresh joint waits/.test(s.readout), s.readout);
+  await press('a');
   s = await state();
   check('arch VII heavy-on-fresh cracks in browser',
     s.cracks === 1 && s.crackStress === 4, JSON.stringify(s));
