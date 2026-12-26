@@ -1,4 +1,4 @@
-// The Mason's Arch v0.5.0 — capture the README/doc screenshot set
+// The Mason's Arch v1.0.0 — capture the README/doc screenshot set
 // from the local build (menu, arches I-XII, mid-build, win, lost).
 import path from 'node:path';
 import { launchGame, GAME_DIR } from './browser-harness.js';

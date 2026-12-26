@@ -1,4 +1,4 @@
-// The Mason's Arch v0.5.0 — smoke tests for the pure sim:
+// The Mason's Arch v1.0.0 — smoke tests for the pure sim:
 // placement legality, named free denials, thrust/kink verdicts,
 // ranks, and the three depth systems unsealed at M4 (mortar
 // VII, wind VIII, striking IX, combined X-XII).
@@ -20,7 +20,7 @@ function play(level, seq) {
   return { st, results };
 }
 
-check('version 0.5.0', VERSION === '0.5.0', VERSION);
+check('version 1.0.0', VERSION === '1.0.0', VERSION);
 check('twelve arches', LEVELS.length === 12);
 check('arch names', LEVELS.map((l) => l.name).join('|') ===
   'The First Span|The Kinked Curve|The Heavy Keystone|' +

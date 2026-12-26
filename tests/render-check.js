@@ -1,4 +1,4 @@
-// The Mason's Arch v0.5.0 — headless render check: stone-tablet
+// The Mason's Arch v1.0.0 — headless render check: stone-tablet
 // menu over the live gorge, keyboard playthroughs of Arch I, VI
 // and XII at par,
 // named denials, pause/settings wiring, deep links, lost state,
@@ -28,7 +28,7 @@ const press = async (k, ms = 210) => {
 try {
   await game.goto('?unlock=1');
   let s = await state();
-  check('hook reports version 0.5.0', s.version === '0.5.0', s.version);
+  check('hook reports version 1.0.0', s.version === '1.0.0', s.version);
   check('menu first', s.screen === 'menu', s.screen);
   check('menu title visible', await page.locator('.title').isVisible());
   check('twelve arch cards', await page.locator('.arch-card').count() === 12);
