@@ -1,5 +1,27 @@
 # Devlog — The Mason's Arch
 
+## v1.0.0 — The arch stands (2026-12-26)
+
+Release. Twelve arches over the dawn quarry gorge, from the
+First Span's seven voussoirs to the Master Mason's thirteen
+with no spares in the yard. The curve is the puzzle: grade
+wedge angles smooth from both abutments to the keystone, keep
+heavy stones low where the thrust line forgives them, mind
+the springers on wide spans and the lean on soft ground.
+From VII the depth rules bind — mortar curing punishes
+haste, wind gusts punish one-sided building, striking is
+the escape that shakes fresh joints — taught one at a time,
+combined across X–XII. Every arch is solver-certified at
+par with a crack-free rank-S line under the live rules;
+greedy, tray-order and no-input bots fail all twelve, and
+seeded random clears at most 0.47% (Arch I) and 0% on ten
+of the twelve. The dawn max-out of v0.5.0 ships unchanged:
+per-arch dawn sky, layered ridges and swallows, marked
+voussoirs, amber ghost slots, carved stone-tablet menu.
+Visual scorecard 2.5 average, no category below 2. No
+gameplay changes from the playtested v0.5.0 build — this
+release is the gate, passed.
+
 ## v0.5.0 — The dawn max-out (2026-12-26)
 
 The presentation pass. The per-arch dawn palette the sim always
